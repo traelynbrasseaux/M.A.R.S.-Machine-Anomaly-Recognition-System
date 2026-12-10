@@ -13,7 +13,7 @@ from mhm.capture.frame import ACCEL_FS, ACCEL_G_PER_LSB, AUDIO_FS, StreamType, e
 ACCEL_PER_FRAME = 32
 AUDIO_PER_FRAME = 256
 BOOT_US = 1_500_000
-BAUD = 921600
+BAUD = 460800
 
 HARMONIC_G = np.array([0.05, 0.03, 0.015])  # 1x, 2x, 3x shaft order amplitudes
 AXIS_GAIN = np.array([1.0, 0.8, 0.4])  # x and y radial, z axial

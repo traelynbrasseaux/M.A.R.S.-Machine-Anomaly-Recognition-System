@@ -1,3 +1,26 @@
+# I2C capture configuration (version 2)
+
+UART is 460800 baud in version 2 (about 38.6 kB/s total).
+
+This branch uses ADXL345 I2C at 400 kHz: SDA GPIO23, SCL GPIO18, CS tied to
+3V3, SDO tied to GND (address 0x53; 0x1D also probed). GPIO5 and GPIO19 are
+unused. Accelerometer output is 800 Hz, +/-16 g full resolution; each 32-sample
+frame spans 40 ms and sample timestamps are spaced 1250 us. Frame version is 2
+on all streams. Audio remains 16 kHz with PR #1's right-slot receiver.
+I2C read failures are counted in health logs and discard the partial accel frame,
+leaving a sequence gap instead of emitting invalid samples. At FIFO-full, the
+health overrun counter marks a capture as potentially discontinuous.
+
+On-device detection is enabled using separate HDC and Mahalanobis allocations;
+all model/queue/task allocations are checked and failed initialization is cleaned
+up. Mahalanobis calibration checks temporary workspace allocation. At 800 Hz,
+score blocks span 1.28 seconds; calibration rounds up to whole actual blocks.
+Commands from capture are delayed until valid frames arrive and startup settles.
+
+The host in this branch accepts version 2 only. Read old version 1 recordings
+with the original branch. The detailed upstream version 1 contract follows for
+reference; its SPI wiring, rates and bandwidth totals do not apply to version 2.
+
 # Node to host interface
 
 This is the contract between the node firmware (`firmware/node/`) and the host tools (`host/mhm/capture/`). If you change an existing field or stream here, bump `VERSION` in both `firmware/node/include/frame.h` and `host/mhm/capture/frame.py`. A new stream type is additive and keeps the version, because older parsers skip frames they don't know.
@@ -82,7 +105,7 @@ The host sends newline-terminated ASCII lines on the same UART. The node answers
 | `alert <mahalanobis\|binary\|bipolar>` | Which model drives the LED (default `mahalanobis`) |
 | `status` | Log each stream's phase, the margin, and the alert model |
 
-The LED blinks while learning or calibrating and stays lit while the chosen model is alerting on either stream. Learning lives in RAM only, so a reboot needs a new `learn`.
+The blue LED blinks at 2 Hz during any active run (learning, calibration, or detection), stays solid while the chosen model alerts on either stream, and turns off when stopped. Learning lives in RAM only, so a reboot needs a new `learn`.
 
 ## Bandwidth
 
@@ -155,28 +178,47 @@ The node is an ELEGOO ESP-WROOM-32 dev board (original ESP32, CP2102, USB-C). Pi
 
 | Signal | Module pin | ESP32 GPIO | Notes |
 |--------|-----------|------------|-------|
-| **ADXL345 (GY-291), on VSPI** | | | |
-| SPI clock | SCL | 18 | SPI mode 3, firmware runs 5 MHz (the chip's maximum) |
-| SPI data out (MISO) | SDO | 19 | |
-| SPI data in (MOSI) | SDA | 23 | labelled for I2C, acts as data in for SPI |
-| Chip select | CS | 5 | the module pulls it high, so boot is safe |
-| FIFO interrupt | INT1 | 34 | wired but unused: the firmware polls `FIFO_STATUS` |
+| **ADXL345 (GY-291), on I2C** | | | |
+| I2C clock | SCL | 18 | 400 kHz bus, 800 Hz sampling |
+| I2C data | SDA | 23 | |
+| I2C mode select | CS | 3V3 | tie high |
+| Address select | SDO | GND | address 0x53 |
+| FIFO interrupt | INT1 | 34 | optional, unused; FIFO is polled |
 | Power | VCC / GND | 3V3 / GND | |
+| **UPduino v3.1, separate SPI bus** | | | |
+| SPI clock | 23 | 16 (RX2) | mode 0, 100 kHz |
+| SPI data to FPGA | 25 | 17 (TX2) | MOSI |
+| SPI data from FPGA | 26 | 19 | MISO |
+| Chip select | 32 | 21 | active low |
+| Common ground | GND | GND | each board uses its own USB power |
 | **INMP441, on I2S** | | | |
 | Bit clock | SCK | 26 | 1.024 MHz at 16 kHz |
 | Word select | WS | 25 | |
 | Data | SD | 33 | |
 | Channel select | L/R | GND | selects the left slot |
 | Power | VDD / GND | 3V3 / GND | |
-| **Onboard, not used yet** | | | |
-| Status LED | | 2 | |
-| BOOT button | | 0 | usable as an input after startup |
-| **Kept free for an optional LoRa module on HSPI (stretch goal; alerts use the built-in Wi-Fi)** | | | |
+| **Onboard controls** | | | |
+| Status LED | | 2 | blinking while active; solid on selected-model alert |
+| BOOT button | | 0 | starts learning after startup |
+| **Pins reserved for an optional LoRa module (stretch goal; HSPI is currently used by the FPGA)** | | | |
 | SPI clock / MISO / MOSI / CS | | 14 / 27 / 13 / 4 | moved off GPIO 12, which can stop the board booting |
 | Reset / IRQ / Busy | | 32 / 35 / 39 | Busy exists only on the SX1262 |
 | **Gateway board only** | | | |
 | OLED SDA / SCL | | 21 / 22 | SSD1306 display |
 
-The map stays off the flash pins (6 to 11) and the boot strapping pins 12 and 15, and uses the input-only pins 34, 35 and 39 only for inputs. The ADXL345 needs SPI rather than I2C to keep up at 3200 Hz, and the accelerometer gets its own bus so a later LoRa module never stalls its reads.
+The microphone L/R connection above selects the left slot per the module interface.
+During the current hardware checkout, the left receive setting produced all-zero
+samples and the right setting produced audible audio, so `inmp441.cpp` currently
+uses `I2S_CHANNEL_FMT_ONLY_RIGHT`. Verify the actual L/R connection and receive slot
+together when reproducing the setup; this observation does not change the module's
+documented channel selection.
 
-Wiring for clean data: screw or epoxy the ADXL345 module to a rigid plate on the magnet and run short wires (under about 20 cm) to a breadboard kept off the machine. A sensor sitting on a breadboard measures the breadboard, and long loose jumpers cause SPI errors at 5 MHz.
+The map stays off the flash pins (6 to 11) and the boot strapping pins 12 and 15, and uses the input-only pins 34, 35 and 39 only for inputs. The current ADXL345 setup uses I2C at 800 Hz; the FPGA uses a separate SPI bus. A later LoRa module will need explicit bus arbitration or a revised pin map.
+
+Wiring for clean data: screw or epoxy the ADXL345 module to a rigid plate on the magnet and run short wires (under about 20 cm) to a breadboard kept off the machine. A sensor sitting on a breadboard measures the breadboard, and long loose jumpers can cause communication errors.
+
+### UPduino binary HDC SPI backend
+
+The tested separate SPI link is ESP32 RX2/GPIO16 -> UPduino23 (SCK), TX2/GPIO17 -> UPduino25 (MOSI), D19 -> UPduino26 (MISO), D21 -> UPduino32 (CS), and common ground. Both boards use their own USB power. UPduino27 was replaced with 32 after a stuck-high chip-select wiring test. This bus does not share the ADXL345's I2C pins.
+
+See `rtl/spi-hdc/README.md` for the checksummed protocol, build instructions, model ownership, and failure behavior. FPGA binary HDC uses ESP32-quantized features and is verified against the software binary score for every scored window. Feature extraction, Mahalanobis, and bipolar HDC remain on ESP32. When the FPGA backend is detected at boot, `alert binary` is selected automatically. `status` reports FPGA availability and operation counts. A hardware-backed detector stops on transport failure or score mismatch.

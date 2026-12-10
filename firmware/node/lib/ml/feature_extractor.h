@@ -16,7 +16,7 @@ constexpr size_t kMels = 32;
 constexpr size_t kMfccs = 13;
 constexpr size_t kAudioFeatures = kMels + kMfccs;
 constexpr size_t kMaxFeatures = kAudioFeatures;
-constexpr float kAccelFs = 3200.0f;
+constexpr float kAccelFs = 800.0f;
 constexpr float kAudioFs = 16000.0f;
 
 class FeatureExtractor {

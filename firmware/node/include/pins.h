@@ -1,12 +1,9 @@
 // Node wiring by the GPIO numbers on the dev board's silkscreen; mirrors docs/interface.md.
 #pragma once
 
-// ADXL345 (GY-291 module) on VSPI, SPI mode 3. The module pulls CS high, so GPIO 5 boots safely.
-constexpr int PIN_ADXL_SCK = 18;
-constexpr int PIN_ADXL_MISO = 19;  // module pin SDO
-constexpr int PIN_ADXL_MOSI = 23;  // module pin SDA
-constexpr int PIN_ADXL_CS = 5;
-constexpr int PIN_ADXL_INT1 = 34;  // wired but unused: the firmware polls FIFO_STATUS
+// ADXL345 on I2C: module CS=3V3, SDO=GND (address 0x53).
+constexpr int PIN_ADXL_SCL = 18;
+constexpr int PIN_ADXL_SDA = 23;
 
 // INMP441 on I2S; the active receive slot is configured in inmp441.cpp.
 constexpr int PIN_MIC_SCK = 26;

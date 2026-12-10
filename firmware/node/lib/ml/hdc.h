@@ -35,6 +35,8 @@ class HdcModel {
   // Hamming distance (binary) and cosine distance (bipolar) to the prototype.
   void score(const ItemMemory& memory, const float* x, float& binary, float& bipolar);
 
+  void quantize(const float* x, uint8_t* levels) const;
+
  private:
   void encode(const ItemMemory& memory, const float* x);
   bool majority(uint32_t ones, uint32_t votes, const ItemMemory& memory, size_t i) const;

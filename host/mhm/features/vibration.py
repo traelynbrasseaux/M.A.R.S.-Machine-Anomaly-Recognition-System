@@ -10,7 +10,7 @@ from mhm.features.framing import EPS, power_spectrum
 
 @dataclass(frozen=True)
 class VibrationConfig:
-    fs: float = 3200.0
+    fs: float = 800.0
     size: int = 1024
     hop: int = 512
     band_edges_hz: tuple[float, ...] = (5, 15, 35, 60, 100, 200, 400, 800, 1600)

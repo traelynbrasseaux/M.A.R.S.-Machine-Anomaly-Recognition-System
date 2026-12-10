@@ -8,6 +8,7 @@
 
 #include "adxl345.h"
 #include "frame.h"
+#include "fpga_link_test.h"
 #include "inmp441.h"
 #include "ml_task.h"
 #include "pins.h"
@@ -15,14 +16,13 @@
 
 namespace {
 
-constexpr uint32_t kBaud = 921600;
-constexpr uint8_t kAccelDrainAt = 16;  // half the FIFO, so a late poll still has 5 ms of slack
+constexpr uint32_t kBaud = 460800;
+constexpr uint8_t kAccelDrainAt = 16;  // half the FIFO: 20 ms of slack at 800 Hz
 constexpr uint32_t kHealthPeriodMs = 10000;
 constexpr uint32_t kDebounceMs = 50;
 
-// VSPI for the accelerometer leaves HSPI free for an optional LoRa module, which then cannot stall its reads.
-SPIClass accelSpi(VSPI);
-Adxl345 accel(accelSpi, PIN_ADXL_CS);
+// Current wiring: CS=3V3, SDO=GND, SDA=23, SCL=18.
+Adxl345 accel;
 Inmp441 mic;
 
 std::atomic<uint32_t> accelOverruns{0};
@@ -43,9 +43,9 @@ void accelTask(void*) {
     const int64_t now = esp_timer_get_time();
     for (uint8_t k = 0; k < entries; k++) {
       AccelSample s;
-      accel.readSample(s);
-      // Entry k of n was sampled (n - 1 - k) periods of 312.5 us before the drain.
-      if (n == 0) frameStartUs = now - static_cast<int64_t>(entries - 1 - k) * 625 / 2;
+      if (!accel.readSample(s)) { n = 0; ++seq; break; }
+      // Entry k of n was sampled (n - 1 - k) periods of 1250 us before the drain.
+      if (n == 0) frameStartUs = now - static_cast<int64_t>(entries - 1 - k) * 1250;
       samples[3 * n] = s.x;
       samples[3 * n + 1] = s.y;
       samples[3 * n + 2] = s.z;
@@ -72,13 +72,13 @@ void audioTask(void*) {
 }
 
 void startAccel() {
-  const uint8_t devid = accel.begin(PIN_ADXL_SCK, PIN_ADXL_MISO, PIN_ADXL_MOSI);
+  const uint8_t devid = accel.begin(PIN_ADXL_SDA, PIN_ADXL_SCL);
   if (devid != Adxl345::kDevId) {
     logf("adxl345 devid 0x%02X, expected 0x%02X, accel disabled", devid, Adxl345::kDevId);
     return;
   }
   xTaskCreatePinnedToCore(accelTask, "accel", 6144, nullptr, 5, nullptr, 1);
-  logf("adxl345 ok, 3200 Hz, +/-16 g full resolution");
+  logf("adxl345 ok, I2C SDA=23 SCL=18, 800 Hz, +/-16 g full resolution");
 }
 
 void startAudio() {
@@ -100,7 +100,9 @@ void readCommands() {
     if (c == '\n' || c == '\r') {
       if (len > 0) {
         line[len] = '\0';
-        mlCommand(line);
+        if (strcmp(line, "fpga-test") == 0) logf("Load diagnostic firmware/bitstream to run wiring tests");
+        else if (strcmp(line, "fpga-wire") == 0) logf("Load diagnostic firmware/bitstream to run wiring tests");
+        else mlCommand(line);
         len = 0;
       }
     } else if (len < sizeof line - 1) {
@@ -121,10 +123,11 @@ void readButton(uint32_t nowMs) {
 
 void showStatus(uint32_t nowMs) {
   const bool blink = (nowMs / 250) % 2 == 0;
-  digitalWrite(PIN_LED, mlAlert() || (mlLearning() && blink) ? HIGH : LOW);
+  digitalWrite(PIN_LED, mlAlert() || (mlRunning() && blink) ? HIGH : LOW);
 }
 
 void logHealth() {
+  logf("adxl345 i2c errors %u", static_cast<unsigned>(accel.errors()));
   char ml[96];
   mlHealth(ml, sizeof ml);
   logf("health: accel fifo overruns %u, audio dma overruns %u, tx drops %u, heap %u free "

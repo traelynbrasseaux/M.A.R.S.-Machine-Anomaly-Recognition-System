@@ -11,6 +11,6 @@ bool mlBegin();  // false if the models do not fit in memory
 void mlFeed(ml::Kind kind, const int16_t* samples, size_t frames);
 // One command line from the host or the BOOT button, such as "learn 60 30".
 void mlCommand(const char* line);
-bool mlLearning();  // a stream is learning or calibrating
+bool mlRunning();   // a stream is learning, calibrating, or detecting
 bool mlAlert();     // the chosen alert model flagged the latest block of either stream
 void mlHealth(char* out, size_t len);

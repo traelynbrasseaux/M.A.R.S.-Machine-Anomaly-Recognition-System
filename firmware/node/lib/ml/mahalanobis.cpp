@@ -2,6 +2,7 @@
 
 #include <math.h>
 #include <string.h>
+#include <new>
 
 #include "stats.h"
 
@@ -39,7 +40,8 @@ bool MahalanobisModel::finish() {
   }
 
   // Covariance of the z-scored features plus the ridge; the lower triangle becomes its Cholesky L.
-  double* a = new double[n_ * n_];
+  double* a = new (std::nothrow) double[n_ * n_];
+  if (!a) return false;
   for (size_t i = 0; i < n_; i++) {
     for (size_t j = i; j < n_; j++) {
       const double centered = cross_[tri(n_, i, j)] - count * mean_[i] * mean_[j];
