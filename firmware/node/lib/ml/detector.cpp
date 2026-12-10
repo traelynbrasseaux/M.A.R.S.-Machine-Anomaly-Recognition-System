@@ -2,6 +2,7 @@
 
 #include <math.h>
 #include <string.h>
+#include <new>
 
 namespace ml {
 
@@ -23,6 +24,8 @@ StreamDetector::StreamDetector(Kind kind, const ItemMemory& memory, FeatureExtra
       fs_(kind == Kind::Accel ? kAccelFs : kAudioFs),
       memory_(memory),
       features_(features),
+      hdc_(new (std::nothrow) HdcModel),
+      mahalanobis_(new (std::nothrow) MahalanobisModel),
       blockWindows_(windowsFor(kBlockSeconds, kind == Kind::Accel ? kAccelFs : kAudioFs)) {
   memset(blockSum_, 0, sizeof blockSum_);
   memset(calibrationMax_, 0, sizeof calibrationMax_);
@@ -59,26 +62,29 @@ bool StreamDetector::onWindow(BlockResult& out) {
   const Phase phase = phase_;
   switch (phase) {
     case Phase::Ranges:
-      hdc_.observe(x_);
-      mahalanobis_.observe(x_);
+      hdc_->observe(x_);
+      mahalanobis_->observe(x_);
       if (--left_ == 0) {
-        hdc_.finishRanges();
+        hdc_->finishRanges();
         enter(Phase::Bundle);
       }
       break;
     case Phase::Bundle:
-      hdc_.bundle(memory_, x_);
-      mahalanobis_.observe(x_);
+      hdc_->bundle(memory_, x_);
+      if (!hardwareOperation(2)) return false;
+      mahalanobis_->observe(x_);
       if (--left_ == 0) {
-        hdc_.finish(memory_);
-        trained_ = mahalanobis_.finish();
+        hdc_->finish(memory_);
+        if (!hardwareOperation(3)) return false;
+        trained_ = mahalanobis_->finish();
         enter(trained_ ? Phase::Calibrate : Phase::Idle);
       }
       break;
     case Phase::Calibrate:
     case Phase::Detect:
-      s[0] = mahalanobis_.score(x_);
-      hdc_.score(memory_, x_, s[1], s[2]);
+      s[0] = mahalanobis_->score(x_);
+      hdc_->score(memory_, x_, s[1], s[2]);
+      if (!hardwareOperation(4, &s[1])) return false;
       break;
     case Phase::Idle:
       return false;
@@ -113,6 +119,22 @@ bool StreamDetector::onWindow(BlockResult& out) {
   return true;
 }
 
+bool StreamDetector::hardwareOperation(uint8_t op, float* binary) {
+  if (!hardware_) return true;
+  uint8_t levels[kMaxFeatures];
+  const bool window = op == 2 || op == 4;
+  if (window) hdc_->quantize(x_, levels);
+  uint16_t score = 0;
+  bool ok = hardware_(op, kind_ == Kind::Accel ? 0 : 1, window ? levels : nullptr,
+                      window ? nFeatures_ : 0, score);
+  if (ok && binary) {
+    ok = score == static_cast<uint16_t>(*binary * kDim);
+    if (ok) *binary = static_cast<float>(score) / kDim;
+  }
+  if (!ok) { hardwareFault_ = true; trained_ = false; calibrated_ = false; enter(Phase::Idle); }
+  return ok;
+}
+
 void StreamDetector::enter(Phase phase) {
   phase_ = phase;
   inBlock_ = 0;
@@ -124,10 +146,13 @@ void StreamDetector::enter(Phase phase) {
 void StreamDetector::learn(float learnSeconds, float calibrateSeconds) {
   const uint32_t half = windowsFor(learnSeconds / 2, fs_);
   bundleWindows_ = half > kMaxBundleWindows ? kMaxBundleWindows : half;
-  const float blocks = calibrateSeconds / kBlockSeconds;
+  const float actualBlockSeconds = blockWindows_ * kHop / fs_;
+  const float blocks = ceilf(calibrateSeconds / actualBlockSeconds);
   calibrateBlocks_ = blocks < 1 ? 1 : static_cast<uint32_t>(blocks + 0.5f);
-  hdc_.begin(nFeatures_);
-  mahalanobis_.begin(nFeatures_);
+  hardwareFault_ = false;
+  if (!hardwareOperation(1)) return;
+  hdc_->begin(nFeatures_);
+  mahalanobis_->begin(nFeatures_);
   trained_ = false;
   calibrated_ = false;
   memset(calibrationMax_, 0, sizeof calibrationMax_);
@@ -137,7 +162,7 @@ void StreamDetector::learn(float learnSeconds, float calibrateSeconds) {
 }
 
 bool StreamDetector::detect() {
-  if (!calibrated_) return false;
+  if (!calibrated_ || hardwareFault_) return false;
   enter(Phase::Detect);
   return true;
 }

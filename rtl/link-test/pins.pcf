@@ -1,0 +1,7 @@
+set_io sck 23
+set_io mosi 25
+set_io miso 26
+set_io cs_n 32
+set_io led_r 41
+set_io led_g 39
+set_io led_b 40

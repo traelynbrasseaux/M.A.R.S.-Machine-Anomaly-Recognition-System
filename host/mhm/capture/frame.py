@@ -6,12 +6,12 @@ from dataclasses import dataclass, field
 from enum import IntEnum
 
 MAGIC = b"\xa5\x5a"
-VERSION = 1
+VERSION = 2
 HEADER = struct.Struct("<2sBBIQH")  # magic, version, stream, seq, timestamp_us, sample_count
 TRAILER = struct.Struct("<H")
 MAX_SAMPLES = 1024
 
-ACCEL_FS = 3200.0
+ACCEL_FS = 800.0
 AUDIO_FS = 16000.0
 ACCEL_G_PER_LSB = 0.0039
 

@@ -10,6 +10,7 @@
 #include <new>
 
 #include "frame.h"
+#include "fpga_hdc.h"
 #include "uplink.h"
 
 namespace {
@@ -38,7 +39,7 @@ ml::FeatureExtractor* features;
 ml::StreamDetector* detectors[2];  // accel, audio
 std::atomic<uint32_t> drops{0};
 std::atomic<uint32_t> worstUs[2];
-std::atomic<bool> learning{false};
+std::atomic<bool> running{false};
 std::atomic<bool> alert{false};
 float margin = ml::kDefaultMargin;
 size_t alertModel = 0;
@@ -47,6 +48,17 @@ ml::Phase lastPhase[2] = {ml::Phase::Idle, ml::Phase::Idle};
 uint32_t scoreSeq = 0;
 
 size_t indexOf(ml::Kind kind) { return kind == ml::Kind::Accel ? 0 : 1; }
+
+void updateIndicators() {
+  bool active = false;
+  for (size_t i = 0; i < 2; ++i) {
+    const auto phase = detectors[i]->phase();
+    active = active || phase != ml::Phase::Idle;
+    if (phase != ml::Phase::Detect) latestAlerts[i] = 0;
+  }
+  running = active;
+  alert = ((latestAlerts[0] | latestAlerts[1]) >> alertModel) & 1u;
+}
 
 void apply(const char* line) {
   char verb[16] = "";
@@ -76,12 +88,16 @@ void apply(const char* line) {
     }
     logf("alert model %s", kModelNames[alertModel]);
   } else if (strcmp(verb, "status") == 0) {
-    logf("status: accel %s, audio %s, margin %.2f, alert model %s",
+    fpgaHdcStatus();
+    for (size_t i=0;i<2;++i) if (detectors[i]->hardwareFault()) logf("%s FPGA fault: run stopped", kStreamNames[i]);
+    logf("status: accel %s, audio %s, margin %.2f, alert model %s, led %s",
          kPhaseNames[static_cast<int>(detectors[0]->phase())],
-         kPhaseNames[static_cast<int>(detectors[1]->phase())], margin, kModelNames[alertModel]);
+         kPhaseNames[static_cast<int>(detectors[1]->phase())], margin, kModelNames[alertModel],
+         alert ? "solid" : running ? "blinking" : "off");
   } else {
     logf("unknown command: %s (try learn, detect, stop, margin, alert, status)", line);
   }
+  updateIndicators();
 }
 
 void report(const ml::BlockResult& r) {
@@ -93,13 +109,14 @@ void report(const ml::BlockResult& r) {
 
   const size_t i = indexOf(r.kind);
   latestAlerts[i] = r.phase == ml::Phase::Detect ? r.alerts : 0;
-  alert = ((latestAlerts[0] | latestAlerts[1]) >> alertModel) & 1u;
+  updateIndicators();
 }
 
 void noticePhase(size_t i) {
   const ml::Phase now = detectors[i]->phase();
   if (now == lastPhase[i]) return;
   lastPhase[i] = now;
+  if (detectors[i]->hardwareFault()) logf("%s FPGA operation or score mismatch: run stopped", kStreamNames[i]);
   if (now == ml::Phase::Detect) {
     const float* t = detectors[i]->thresholds();
     logf("%s detecting, thresholds mahalanobis %.4g, binary %.4g, bipolar %.4g", kStreamNames[i],
@@ -107,11 +124,7 @@ void noticePhase(size_t i) {
   } else {
     logf("%s %s", kStreamNames[i], kPhaseNames[static_cast<int>(now)]);
   }
-  bool busy = false;
-  for (ml::StreamDetector* d : detectors) {
-    busy = busy || (d->phase() != ml::Phase::Idle && d->phase() != ml::Phase::Detect);
-  }
-  learning = busy;
+  updateIndicators();
 }
 
 void mlTask(void*) {
@@ -135,16 +148,37 @@ void mlTask(void*) {
 }  // namespace
 
 bool mlBegin() {
+  auto fail = []() {
+    if (blocks) { vQueueDelete(blocks); blocks = nullptr; }
+    if (commands) { vQueueDelete(commands); commands = nullptr; }
+    for (auto& detector : detectors) { delete detector; detector = nullptr; }
+    delete features; features = nullptr;
+    delete memory; memory = nullptr;
+    return false;
+  };
+  logf("ml allocations: item %u, features %u, detector %u, hdc %u, mahalanobis %u",
+       unsigned(sizeof(ml::ItemMemory)), unsigned(sizeof(ml::FeatureExtractor)),
+       unsigned(sizeof(ml::StreamDetector)), unsigned(sizeof(ml::HdcModel)),
+       unsigned(sizeof(ml::MahalanobisModel)));
   memory = new (std::nothrow) ml::ItemMemory;
   features = new (std::nothrow) ml::FeatureExtractor;
-  if (!memory || !features) return false;
-  detectors[0] = new (std::nothrow) ml::StreamDetector(ml::Kind::Accel, *memory, *features);
-  detectors[1] = new (std::nothrow) ml::StreamDetector(ml::Kind::Audio, *memory, *features);
-  if (!detectors[0] || !detectors[1]) return false;
+  if (!memory || !features) return fail();
+  for (size_t i = 0; i < 2; ++i) {
+    detectors[i] = new (std::nothrow) ml::StreamDetector(
+        i == 0 ? ml::Kind::Accel : ml::Kind::Audio, *memory, *features);
+    if (!detectors[i] || !detectors[i]->ready()) return fail();
+  }
   memory->generate(ml::kSeed);
+  if (fpgaHdcBegin()) {
+    for (auto* detector : detectors) detector->setHardware(fpgaHdcOperation);
+    alertModel = 1;
+    logf("alert model binary (FPGA verified)");
+  }
   blocks = xQueueCreate(24, sizeof(Block));
   commands = xQueueCreate(4, sizeof(Command));
-  xTaskCreatePinnedToCore(mlTask, "ml", 8192, nullptr, 2, nullptr, 0);
+  if (!blocks || !commands) return fail();
+  if (xTaskCreatePinnedToCore(mlTask, "ml", 8192, nullptr, 2, nullptr, 0) != pdPASS)
+    return fail();
   return true;
 }
 
@@ -168,7 +202,7 @@ void mlCommand(const char* line) {
   xQueueSend(commands, &c, 0);
 }
 
-bool mlLearning() { return learning; }
+bool mlRunning() { return running; }
 
 bool mlAlert() { return alert; }
 

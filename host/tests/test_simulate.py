@@ -18,7 +18,7 @@ def test_simulator_rates_and_sequence():
         tracker.update(f)
     kinds = [f.stream for f in frames]
     assert kinds[0] == StreamType.LOG
-    assert kinds.count(StreamType.ACCEL) == 200
+    assert kinds.count(StreamType.ACCEL) == 50
     assert kinds.count(StreamType.AUDIO) == 125
     assert parser.crc_errors == 0
     assert sum(tracker.dropped.values()) == 0
@@ -29,7 +29,7 @@ def one_x_amplitude(cfg: SimConfig) -> float:
     accel = [f for f in parser.feed(simulated_bytes(cfg, 4.0)) if f.stream == StreamType.ACCEL]
     x = np.frombuffer(b"".join(f.payload for f in accel), "<i2").reshape(-1, 3)[:, 0]
     spectrum = np.abs(np.fft.rfft(x - x.mean()))
-    freqs = np.fft.rfftfreq(len(x), 1 / 3200)
+    freqs = np.fft.rfftfreq(len(x), 1 / 800)
     band = (freqs > 0.9 * cfg.rotation_hz) & (freqs < 1.1 * cfg.rotation_hz)
     return float(spectrum[band].max())
 

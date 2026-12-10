@@ -86,3 +86,13 @@ def test_sequence_wraparound_and_restart():
     assert tracker.update(frame(StreamType.ACCEL, 0)) == 0
     assert tracker.restarts == 1
     assert tracker.dropped[StreamType.ACCEL] == 499
+
+
+def test_old_rate_protocol_is_rejected():
+    # A valid CRC must not let 3200 Hz version-1 data appear to be 800 Hz.
+    legacy = bytearray(encode(StreamType.ACCEL, 0, 0, accel_payload(32)))
+    legacy[2] = 1
+    legacy[-2:] = crc16(legacy[:-2]).to_bytes(2, "little")
+    current = encode(StreamType.ACCEL, 1, 40000, accel_payload(32))
+    parsed = FrameParser().feed(bytes(legacy) + current)
+    assert [f.seq for f in parsed] == [1]

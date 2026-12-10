@@ -88,6 +88,13 @@ bool HdcModel::majority(uint32_t ones, uint32_t votes, const ItemMemory& memory,
   return 2 * ones > votes;
 }
 
+void HdcModel::quantize(const float* x, uint8_t* levels) const {
+  for (size_t f = 0; f < n_; ++f) {
+    const double level = floor((x[f] - lo_[f]) / width_[f] * kLevels);
+    levels[f] = level < 0 ? 0 : level > kLevels - 1 ? kLevels - 1 : static_cast<uint8_t>(level);
+  }
+}
+
 void HdcModel::encode(const ItemMemory& memory, const float* x) {
   memset(ones_, 0, sizeof ones_);
   for (size_t f = 0; f < n_; f++) {

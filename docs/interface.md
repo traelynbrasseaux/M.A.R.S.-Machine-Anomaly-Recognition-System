@@ -1,3 +1,26 @@
+# I2C capture configuration (version 2)
+
+UART is 460800 baud in version 2 (about 38.6 kB/s total).
+
+This branch uses ADXL345 I2C at 400 kHz: SDA GPIO23, SCL GPIO18, CS tied to
+3V3, SDO tied to GND (address 0x53; 0x1D also probed). GPIO5 and GPIO19 are
+unused. Accelerometer output is 800 Hz, +/-16 g full resolution; each 32-sample
+frame spans 40 ms and sample timestamps are spaced 1250 us. Frame version is 2
+on all streams. Audio remains 16 kHz with PR #1's right-slot receiver.
+I2C read failures are counted in health logs and discard the partial accel frame,
+leaving a sequence gap instead of emitting invalid samples. At FIFO-full, the
+health overrun counter marks a capture as potentially discontinuous.
+
+On-device detection is enabled using separate HDC and Mahalanobis allocations;
+all model/queue/task allocations are checked and failed initialization is cleaned
+up. Mahalanobis calibration checks temporary workspace allocation. At 800 Hz,
+score blocks span 1.28 seconds; calibration rounds up to whole actual blocks.
+Commands from capture are delayed until valid frames arrive and startup settles.
+
+The host in this branch accepts version 2 only. Read old version 1 recordings
+with the original branch. The detailed upstream version 1 contract follows for
+reference; its SPI wiring, rates and bandwidth totals do not apply to version 2.
+
 # Node to host interface
 
 This is the contract between the node firmware (`firmware/node/`) and the host tools (`host/mhm/capture/`). If you change an existing field or stream here, bump `VERSION` in both `firmware/node/include/frame.h` and `host/mhm/capture/frame.py`. A new stream type is additive and keeps the version, because older parsers skip frames they don't know.
@@ -82,7 +105,7 @@ The host sends newline-terminated ASCII lines on the same UART. The node answers
 | `alert <mahalanobis\|binary\|bipolar>` | Which model drives the LED (default `mahalanobis`) |
 | `status` | Log each stream's phase, the margin, and the alert model |
 
-The LED blinks while learning or calibrating and stays lit while the chosen model is alerting on either stream. Learning lives in RAM only, so a reboot needs a new `learn`.
+The blue LED blinks at 2 Hz during any active run (learning, calibration, or detection), stays solid while the chosen model alerts on either stream, and turns off when stopped. Learning lives in RAM only, so a reboot needs a new `learn`.
 
 ## Bandwidth
 
@@ -187,3 +210,9 @@ documented channel selection.
 The map stays off the flash pins (6 to 11) and the boot strapping pins 12 and 15, and uses the input-only pins 34, 35 and 39 only for inputs. The ADXL345 needs SPI rather than I2C to keep up at 3200 Hz, and the accelerometer gets its own bus so LoRa traffic never stalls its reads.
 
 Wiring for clean data: screw or epoxy the ADXL345 module to a rigid plate on the magnet and run short wires (under about 20 cm) to a breadboard kept off the machine. A sensor sitting on a breadboard measures the breadboard, and long loose jumpers cause SPI errors at 5 MHz.
+
+### UPduino binary HDC SPI backend
+
+The tested separate SPI link is ESP32 RX2/GPIO16 -> UPduino23 (SCK), TX2/GPIO17 -> UPduino25 (MOSI), D19 -> UPduino26 (MISO), D21 -> UPduino32 (CS), and common ground. Both boards use their own USB power. UPduino27 was replaced with 32 after a stuck-high chip-select wiring test. This bus does not share the ADXL345's I2C pins.
+
+See `rtl/spi-hdc/README.md` for the checksummed protocol, build instructions, model ownership, and failure behavior. FPGA binary HDC uses ESP32-quantized features and is verified against the software binary score for every scored window. Feature extraction, Mahalanobis, and bipolar HDC remain on ESP32. When the FPGA backend is detected at boot, `alert binary` is selected automatically. `status` reports FPGA availability and operation counts. A hardware-backed detector stops on transport failure or score mismatch.

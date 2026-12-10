@@ -1,5 +1,9 @@
-# rtl
+# FPGA RTL
 
-Verilog for the feature extraction and HDC scoring pipeline, targeting the iCE40 UP5K first and SKY130 after. Work here starts in Week 4.
+The UPduino v3.1 binary HDC backend is implemented in [spi-hdc](spi-hdc/README.md). The ESP32 extracts and quantizes sensor features, and the FPGA learns separate acceleration/audio binary prototypes and returns Hamming scores. Each hardware score is checked against the ESP32 reference before use. Mahalanobis and bipolar scoring still run on the ESP32.
 
-The golden model is the Python in `host/mhm/features/` and `host/mhm/models/hdc.py`. It is written in plain numpy with explicit windowing and an LFSR item memory so it can be turned into a bit-exact fixed-point reference before any RTL is written.
+The HDC core and SPRAM wrappers in `src/` are imported unchanged from upstream `feat/fpga-rtl` commit `1e8020e93aac11c86ab778d516f4b99fd33fae9f`. The SPI bridge adds checksummed messages, sequence-based duplicate suppression, and bounded host retries. See the backend README for wiring, protocol, builds, and verification.
+
+[link-test](link-test/README.md) contains the earlier standalone wiring diagnostics. Those bitstreams replace the HDC backend and must not be used during a scoring run. The working chip-select connection is ESP32 D21 -> UPduino32.
+
+FPGA FFT/feature extraction and direct sensor acquisition are still future work. The Python references remain in `host/mhm/features/` and `host/mhm/models/hdc.py`.

@@ -13,7 +13,7 @@ import serial
 
 from mhm.capture.frame import MODELS, PHASES, SCORE, FrameParser, SequenceTracker, StreamType
 
-BAUD = 921600
+BAUD = 460800
 TOKEN = re.compile(r"[a-z0-9-]+")
 INDEX_COLUMNS = [
     "file",
@@ -108,12 +108,10 @@ def record(
         # Low DTR and RTS keep the board's auto-reset circuit from rebooting the ESP32 on open.
         ser.dtr = ser.rts = False
         ser.open()
-        for command in commands:
-            ser.write(f"{command}\n".encode())
-            print(f"sent: {command}")
-    # The index records what the run was told to do, which matters when reading it back later.
-    sent = [f"sent {c}" for c in commands]
-    notes = "; ".join([notes, *sent]) if notes else "; ".join(sent)
+    # Some USB adapters reset the board on open even with DTR/RTS low.
+    # Keep capturing boot output, then send after valid frames and a settling interval.
+    pending_commands = list(commands)
+    sent = []
     stats = LiveStats()
     start_utc = datetime.now(UTC)
     start = last_report = time.monotonic()
@@ -121,6 +119,17 @@ def record(
     try:
         with path.open("wb") as f:
             while duration is None or time.monotonic() - start < duration:
+                if (
+                    ser is not None
+                    and pending_commands
+                    and stats.frames
+                    and time.monotonic() - start >= 1.0
+                ):
+                    for command in pending_commands:
+                        ser.write(f"{command}\n".encode())
+                        sent.append(f"sent {command}")
+                        print(f"sent: {command}")
+                    pending_commands.clear()
                 if ser is None:
                     data = sys.stdin.buffer.read1(65536)
                 else:
@@ -156,6 +165,10 @@ def record(
     print("\r" + stats.summary(elapsed, average))
     print(f"wrote {path}")
 
+    if pending_commands:
+        print("warning: commands were not sent before capture ended")
+    command_notes = sent + [f"not sent {c}" for c in pending_commands]
+    notes = "; ".join(([notes] if notes else []) + command_notes)
     row = {
         "file": path.name,
         "machine": name.machine,

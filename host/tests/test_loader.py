@@ -28,9 +28,9 @@ def test_loader_reassembles_streams(tmp_path: Path):
 
     kept = accel[[0, 1, 2, 4]].reshape(-1, 3)
     np.testing.assert_array_equal(cap.accel.samples, kept)
-    assert cap.accel.fs == 3200.0
+    assert cap.accel.fs == 800.0
     assert cap.accel.t_us[0] == 2_000_000
-    assert cap.accel.t_us[1] == 2_000_000 + 312  # 312.5 us rounds to even
+    assert cap.accel.t_us[1] == 2_000_000 + 1250  # 800 Hz
     assert cap.accel.t_us[96] == 2_040_000  # first sample after the gap
     np.testing.assert_array_equal(cap.accel.breaks, [96])
     assert [len(s) for s in cap.accel.segments()] == [96, 32]

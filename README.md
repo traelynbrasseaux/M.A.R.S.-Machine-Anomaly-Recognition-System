@@ -4,6 +4,43 @@ A magnet-mounted sensor node that learns a machine's normal vibration and sound 
 
 The node is an ELEGOO ESP-WROOM-32 dev board (original ESP32 with a CP2102 USB-UART chip) carrying an ADXL345 accelerometer (3200 Hz, SPI) and an INMP441 microphone (16 kHz, I2S). Right now it streams raw samples to a laptop over UART so the features and models can be developed on the host. Later phases add radio alerts to a gateway (ESP-NOW for the first prototype, then a LoRa module) and move feature extraction and HDC scoring into Verilog for an iCE40 UP5K and SKY130.
 
+## Current I2C hardware run (protocol version 2)
+
+This branch includes PR #1's right-slot microphone fix and supports the existing
+ADXL345 wiring: SDA=23, SCL=18, CS=3V3, SDO=GND. No SPI rewiring is needed.
+The UART runs at **460800 baud** for USB reliability on this Mac.
+The accelerometer runs at **800 Hz** over 400 kHz I2C (25 frames/s); the microphone
+remains 16 kHz (62.5 frames/s). Host and firmware must both use this branch.
+Protocol version 2 prevents the old 3200 Hz tools from misinterpreting new captures.
+Use the original branch to read version 1 captures. Vibration bandwidth is now
+400 Hz; feature bands above that contain no usable signal.
+
+From `host/`, record a normal computer baseline:
+
+```bash
+uv run mhm capture --port /dev/cu.usbserial-0001 --machine computer --condition normal --speed unknown --run 1 --duration 120 --send "learn 60 30"
+```
+
+Secure the accelerometer to the case and leave it still during baseline capture.
+The detector now runs on the board: its model storage is allocated in smaller
+blocks to fit the ESP32's heap regions. Keep the machine normal through roughly
+60 seconds of learning and 30 seconds of calibration; then detection continues
+on both streams. The blue LED blinks throughout learning, calibration, and normal detection,
+and stays solid on an
+alert. BOOT starts the same sequence without a host command. Models are held
+in RAM, so after power loss or reset, learn again. USB capture saves raw data and
+on-device scores; it does not perform the device's calculations.
+
+`--send` waits for valid node frames and a one-second startup interval so an
+adapter-triggered reset does not lose the command. Closing capture stops only
+host recording; the board continues detection while powered. Reopening USB
+may reset this board, so start a fresh learning run after reconnecting.
+Calibration counts actual window duration at 800 Hz (about 30.72 seconds for
+a requested 30 seconds), instead of assuming each score block is one second. Increase
+`--run` for each recording. A normal computer recording is a baseline, not a
+validated fault-detection result. The original SPI design notes below describe
+the upstream hardware; this branch's I2C configuration takes precedence.
+
 ## Layout
 
 | Path | What lives there |
@@ -51,7 +88,7 @@ uv run python scripts/evaluate.py captures --stream audio
 ## Capturing from the node
 
 ```bash
-uv run mhm capture --port COM5 --machine fan1 --condition normal --speed 1500rpm --run 1 --duration 120
+uv run mhm capture --port COM5 --machine fan1 --condition normal --speed 1500rpm --run 1 --duration 120 --send "learn 60 30"
 ```
 
 The live summary shows frames per second per stream (expect 100 accel and 62.5 audio), CRC errors, and dropped frames. Lines starting with `[node]` are log frames from the firmware, for example a sensor that failed to come up. Naming, vocabulary, and the recording routine are in [capture-conventions.md](docs/capture-conventions.md).
@@ -119,3 +156,9 @@ pio run -e native        # build lib/ml for the PC, which the host tests use
 ```
 
 Windows and macOS may need the Silicon Labs CP210x driver before the board shows up as a serial port. Pins are in `include/pins.h`, and the wiring table is in [interface.md](docs/interface.md#pin-map). At boot the node reports each sensor in a log frame; if one fails its check (for example the ADXL345 ID read), the node says so and keeps streaming the other.
+
+### UPduino-assisted runs
+
+The integrated UPduino binary HDC backend is in [`rtl/spi-hdc`](rtl/spi-hdc/README.md). Power both boards by USB, keeping the tested jumper mapping (especially ESP32 D21 -> UPduino32). At boot, `fpga HDC ready` confirms hardware mode; `status` reports operations, scoring, retries, and failures. The firmware selects binary HDC for the ESP32 blue anomaly LED when the FPGA is available. Press BOOT or send `learn` for the usual 60-second learning plus roughly 30-second calibration cycle.
+
+The FPGA performs binary HDC learning and scoring on ESP32-quantized features. Every returned score is checked against software before use. Mahalanobis and bipolar HDC remain on ESP32. Missing FPGA at boot is explicitly reported as software mode; a failure during a hardware-backed run stops the affected detector. Mac recording still requires starting the host capture tool.

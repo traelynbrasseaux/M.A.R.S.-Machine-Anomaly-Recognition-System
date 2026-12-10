@@ -3,6 +3,7 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include <memory>
 
 #include "features.h"
 #include "hdc.h"
@@ -29,6 +30,10 @@ class StreamDetector {
  public:
   StreamDetector(Kind kind, const ItemMemory& memory, FeatureExtractor& features);
   // frames <= kHop; accel samples are interleaved x, y, z. True when out holds a finished block.
+  using Hardware = bool (*)(uint8_t, uint8_t, const uint8_t*, size_t, uint16_t&);
+  void setHardware(Hardware backend) { hardware_ = backend; }
+  bool hardwareFault() const { return hardwareFault_; }
+  bool ready() const { return hdc_ && mahalanobis_; }
   bool push(const int16_t* samples, size_t frames, BlockResult& out);
   // First half of learnSeconds sets feature ranges, the second bundles; then calibration.
   void learn(float learnSeconds, float calibrateSeconds);
@@ -40,6 +45,9 @@ class StreamDetector {
 
  private:
   bool onWindow(BlockResult& out);
+  bool hardwareOperation(uint8_t op, float* binary = nullptr);
+  Hardware hardware_ = nullptr;
+  bool hardwareFault_ = false;
   void enter(Phase phase);
   void applyMargin();
 
@@ -49,8 +57,9 @@ class StreamDetector {
   const float fs_;
   const ItemMemory& memory_;
   FeatureExtractor& features_;
-  HdcModel hdc_;
-  MahalanobisModel mahalanobis_;
+  // Separate allocations fit the ESP32 heap regions; one combined detector does not.
+  std::unique_ptr<HdcModel> hdc_;
+  std::unique_ptr<MahalanobisModel> mahalanobis_;
 
   int16_t ring_[kWindow * 3];
   int16_t window_[kWindow * 3];

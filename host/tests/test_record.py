@@ -25,13 +25,13 @@ def test_record_from_stdin(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     row = record("-", name, tmp_path)
 
     assert row["file"] == "sim_normal_1500rpm_20261005_01.bin"
-    assert row["accel_frames"] == 100
+    assert row["accel_frames"] == 25
     assert row["audio_frames"] == 62
     assert (tmp_path / row["file"]).read_bytes() == data
     with (tmp_path / "captures.csv").open(newline="") as f:
         rows = list(csv.DictReader(f))
     assert rows[0]["file"] == row["file"]
-    assert load_capture(tmp_path / row["file"]).accel.samples.shape == (3200, 3)
+    assert load_capture(tmp_path / row["file"]).accel.samples.shape == (800, 3)
 
     with pytest.raises(FileExistsError):
         record("-", name, tmp_path)
@@ -67,12 +67,12 @@ def test_record_sends_commands_and_notes_them(tmp_path: Path, monkeypatch: pytes
     port = FakePort(simulated(0.5))
     monkeypatch.setattr(record_module.serial, "serial_for_url", lambda *a, **k: port)
     name = CaptureName("fan1", "normal", "1500rpm", 1, date="20261018")
-    row = record("COM9", name, tmp_path, duration=0.3, notes="bench", commands=("learn 60 30",))
+    row = record("COM9", name, tmp_path, duration=1.1, notes="bench", commands=("learn 60 30",))
 
     assert port.written == b"learn 60 30\n"
     assert port.dtr is False and port.rts is False
     assert row["notes"] == "bench; sent learn 60 30"
-    assert row["accel_frames"] == 50
+    assert row["accel_frames"] == 12
 
 
 def test_send_needs_a_serial_port(tmp_path: Path):
@@ -92,3 +92,17 @@ def test_ml_state_lines_only_on_change():
 def test_capture_name_rejects_underscores():
     with pytest.raises(ValueError):
         CaptureName("fan_1", "normal", "1500rpm", 1)
+
+
+def test_commands_wait_for_valid_node_frames(tmp_path, monkeypatch):
+    port = FakePort(b"boot text without valid frames")
+    monkeypatch.setattr(record_module.serial, "serial_for_url", lambda *a, **k: port)
+    row = record(
+        "COM9",
+        CaptureName("bench", "unknown", "unknown", 1),
+        tmp_path,
+        duration=1.05,
+        commands=("learn 60 30",),
+    )
+    assert port.written == b""
+    assert row["notes"] == "not sent learn 60 30"
