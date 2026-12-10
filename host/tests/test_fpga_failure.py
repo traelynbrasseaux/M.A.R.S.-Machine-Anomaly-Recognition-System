@@ -18,7 +18,7 @@ def test_hardware_failure_stops_detector(tmp_path):
             str(root / "firmware/node/tests/hardware_failure.cpp"),
             *[
                 str(ml / name)
-                for name in ("detector.cpp", "features.cpp", "hdc.cpp", "mahalanobis.cpp")
+                for name in ("detector.cpp", "feature_extractor.cpp", "hdc.cpp", "mahalanobis.cpp")
             ],
             "-o",
             str(binary),

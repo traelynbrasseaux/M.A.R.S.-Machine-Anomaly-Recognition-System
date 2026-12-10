@@ -5,7 +5,7 @@
 #include <stdint.h>
 #include <memory>
 
-#include "features.h"
+#include "feature_extractor.h"
 #include "hdc.h"
 #include "mahalanobis.h"
 
