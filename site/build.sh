@@ -11,7 +11,7 @@ out="$root/_site"
 rm -rf "$out"
 mkdir -p "$out/img"
 cp -R "$here/." "$out/"
-rm -f "$out/build.sh" "$out/README.md"
+rm -rf "$out/build.sh" "$out/README.md" "$out/tools"
 cp "$root"/docs/img/*.png "$out/img/"
 
 echo "Site assembled in $out"
