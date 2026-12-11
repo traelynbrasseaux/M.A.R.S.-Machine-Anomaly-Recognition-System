@@ -83,8 +83,8 @@ DARK = Theme(
 )
 
 
-def save(fig: Figure, path: Path) -> None:
-    fig.savefig(path, dpi=DPI, facecolor=fig.get_facecolor())
+def save(fig: Figure, path: Path, dpi: int = DPI) -> None:
+    fig.savefig(path, dpi=dpi, facecolor=fig.get_facecolor())
     plt.close(fig)
 
 
@@ -699,32 +699,461 @@ def plot_results(auc: dict[str, dict[str, float]], theme: Theme, path: Path) -> 
     save(fig, path)
 
 
+# HDC against Mahalanobis: data splits, memory errors, hardware cost, and the demo-table poster
+
+PUMP, ROTOR = "mimii_pump_id_00_6dB", "mafaulda_imbalance"
+SPLIT_ROWS = (  # robustness.py model, label, note, color slot, hollow marker for the variants
+    ("mahalanobis", "Mahalanobis", "the classical baseline", "accent_2", False),
+    (
+        "mahalanobis-diagonal",
+        "Mahalanobis, no correlations",
+        "judges each feature alone, as HDC does",
+        "accent_2",
+        True,
+    ),
+    ("hdc-binary", "HDC binary, one prototype", "the model on the node today", "accent", False),
+    (
+        "hdc-binary-per-recording",
+        "HDC binary, prototype per recording",
+        "on MAFAULDA, one per shaft speed",
+        "accent",
+        True,
+    ),
+)
+BIT_ERROR_MODELS = (("hdc-binary", "HDC", "accent"), ("mahalanobis", "Mahalanobis", "accent_2"))
+RATE_TICKS = (
+    (1e-6, "1 in\n1,000,000"),
+    (1e-5, "1 in\n100,000"),
+    (1e-4, "1 in\n10,000"),
+    (1e-3, "1 in\n1,000"),
+    (1e-2, "1 in\n100"),
+    (1e-1, "1 in\n10"),
+)
+# yosys and nextpnr on rtl/spi-hdc, the HDC core plus its SPI bridge; see evaluation-results.md.
+FPGA_CELLS, FPGA_CELLS_TOTAL = 2041, 5280
+FPGA_DSP, FPGA_DSP_TOTAL = 0, 8
+FPGA_MATCHED = 2000  # FPGA scores equal to the ESP32's, rtl/spi-hdc/README.md
+AUDIO_HOP_MS = 32  # 512 samples at 16 kHz between audio windows
+POSTER_DPI = 120  # 16 x 9 inches at 120 dpi is 1920 x 1080
+
+
+@dataclass
+class BitErrorCurve:
+    """AUC against bit error rate for each model, over the random trials at each rate."""
+
+    rates: np.ndarray  # nonzero rates, ascending
+    median: dict[str, np.ndarray]
+    low: dict[str, np.ndarray]  # worst trial
+    high: dict[str, np.ndarray]  # best trial
+
+
+@dataclass
+class Tradeoffs:
+    splits: dict[str, dict[str, np.ndarray]]  # dataset, then model: AUC on each split
+    bit_errors: dict[str, BitErrorCurve]  # by dataset
+    timing: dict[tuple[str, str, str], float]  # (stream, model, step): microseconds on a PC
+
+
+def read_rows(name: str) -> list[dict[str, str]] | None:
+    path = RESULTS_DIR / name
+    if not path.exists():
+        return None
+    with path.open(newline="") as f:
+        return list(csv.DictReader(f))
+
+
+def bit_error_curve(rows: list[dict[str, str]]) -> BitErrorCurve:
+    rates = np.array(sorted({float(r["rate"]) for r in rows} - {0.0}))
+    median, low, high = {}, {}, {}
+    for model, *_ in BIT_ERROR_MODELS:
+        auc = [
+            [float(r["auc"]) for r in rows if r["model"] == model and float(r["rate"]) == rate]
+            for rate in rates
+        ]
+        median[model] = np.array([np.median(a) for a in auc])
+        low[model] = np.array([np.min(a) for a in auc])
+        high[model] = np.array([np.max(a) for a in auc])
+    return BitErrorCurve(rates, median, low, high)
+
+
+def load_tradeoffs() -> Tradeoffs | None:
+    """robustness.py and benchmark_models.py output, or None if a run is missing."""
+    splits, bit_errors = {}, {}
+    for stem in (PUMP, ROTOR):
+        split_rows = read_rows(f"{stem}_splits.csv")
+        bit_rows = read_rows(f"{stem}_bit_errors.csv")
+        if split_rows is None or bit_rows is None:
+            return None
+        by_model: dict[str, list[float]] = {}
+        for r in split_rows:
+            by_model.setdefault(r["model"], []).append(float(r["auc"]))
+        splits[stem] = {model: np.array(v) for model, v in by_model.items()}
+        bit_errors[stem] = bit_error_curve(bit_rows)
+    timing_rows = read_rows("model_timing.csv")
+    if timing_rows is None:
+        return None
+    timing = {(r["stream"], r["model"], r["step"]): float(r["microseconds"]) for r in timing_rows}
+    return Tradeoffs(splits, bit_errors, timing)
+
+
+def plain_axes(ax: Axes, theme: Theme, size: float, grid: str) -> None:
+    """Chart surface, a recessive bottom axis, and gridlines in one direction only."""
+    ax.set_facecolor(theme.surface)
+    for side in ("top", "right", "left"):
+        ax.spines[side].set_visible(False)
+    ax.spines["bottom"].set_color(theme.axis)
+    ax.tick_params(colors=theme.axis, labelcolor=theme.ink_2, labelsize=size)
+    ax.grid(axis=grid, color=theme.grid, linewidth=0.7)
+    ax.set_axisbelow(True)
+
+
+def dot_style(theme: Theme, color: str, hollow: bool) -> dict[str, object]:
+    """Solid dots wear a surface ring; hollow ones, for variants, an edge in the series color."""
+    if hollow:
+        return {"markerfacecolor": theme.surface, "markeredgecolor": color, "markeredgewidth": 1.8}
+    return {"markerfacecolor": color, "markeredgecolor": theme.surface, "markeredgewidth": 1.2}
+
+
+def jitter(n: int, spread: float) -> np.ndarray:
+    """Fixed, evenly spread vertical offsets, so dots with close values stay visible."""
+    return ((np.arange(n) * 0.618034) % 1 - 0.5) * spread
+
+
+def gap_closed(aucs: dict[str, np.ndarray]) -> float:
+    """Share of the HDC to Mahalanobis gap in mean AUC that per-recording prototypes close."""
+    hdc, per_recording = aucs["hdc-binary"].mean(), aucs["hdc-binary-per-recording"].mean()
+    return float((per_recording - hdc) / (aucs["mahalanobis"].mean() - hdc))
+
+
+def plot_rotor_gap(t: Tradeoffs, theme: Theme, path: Path) -> None:
+    """AUC on every split for Mahalanobis, HDC, and a control and a fix for each."""
+    aucs = t.splits[ROTOR]
+    fig = plt.figure(figsize=(10, 5.0), facecolor=theme.surface)
+    ax = fig.add_axes((0.35, 0.15, 0.53, 0.55))
+    plain_axes(ax, theme, 10, "x")
+    rows = len(SPLIT_ROWS)
+    lo = np.floor(min(aucs[m].min() for m, *_ in SPLIT_ROWS) * 20) / 20
+    ax.set_xlim(lo, 1.0)
+    ax.set_ylim(-0.6, rows - 0.4)
+    ax.set_yticks([])
+    xlabel = "AUC on one split: 1.0 means every faulty recording scores above every normal one"
+    ax.set_xlabel(xlabel, fontsize=10, color=theme.ink_2)
+    trans = ax.get_yaxis_transform()
+    ax.text(1.03, rows - 0.5, "Mean", transform=trans, fontsize=9.5, color=theme.muted)
+    for row, (model, name, note, slot, hollow) in enumerate(SPLIT_ROWS):
+        y = rows - 1 - row
+        values = aucs[model]
+        ax.plot(
+            values,
+            y + jitter(len(values), 0.42),
+            "o",
+            markersize=7,
+            clip_on=False,
+            zorder=3,
+            **dot_style(theme, getattr(theme, slot), hollow),
+        )
+        mean = float(values.mean())
+        ax.plot([mean, mean], [y - 0.32, y + 0.32], color=theme.ink, linewidth=1.6, zorder=4)
+        ax.text(1.03, y, f"{mean:.3f}", transform=trans, fontsize=11, color=theme.ink, va="center")
+        label = {"transform": trans, "ha": "right"}
+        ax.text(-0.03, y + 0.05, name, fontsize=11, color=theme.ink, va="bottom", **label)
+        ax.text(-0.03, y - 0.05, note, fontsize=9.5, color=theme.muted, va="top", **label)
+
+    closed = gap_closed(aucs)
+    if closed >= 1:
+        title = "A prototype per shaft speed brings HDC level with Mahalanobis on rotors"
+    else:
+        title = f"A prototype per shaft speed closes {closed:.0%} of HDC's gap on rotor imbalance"
+    subtitle = (
+        f"MAFAULDA rotor imbalance: one dot per train and test split ({len(aucs['mahalanobis'])}"
+        " in all), with a black tick at the mean.\nWithout its feature correlations, Mahalanobis"
+        " falls to HDC's level, so the gap comes from the correlations."
+    )
+    note = (
+        "From robustness.py splits mafaulda, Python models. Details in docs/evaluation-results.md."
+    )
+    fig.text(0.03, 0.95, title, fontsize=15, weight="bold", color=theme.ink, va="top")
+    fig.text(0.03, 0.87, subtitle, fontsize=10.5, color=theme.ink_2, va="top", linespacing=1.35)
+    fig.text(0.03, 0.025, note, fontsize=8.5, color=theme.muted, va="bottom")
+    save(fig, path)
+
+
+def spread_labels(ys: list[float], gap: float) -> list[float]:
+    """Nudge label positions apart, in their order, until neighbors are at least gap apart."""
+    order = np.argsort(ys)
+    placed = np.array(ys, dtype=float)[order]
+    for i in range(1, len(placed)):
+        placed[i] = max(placed[i], placed[i - 1] + gap)
+    out = np.empty_like(placed)
+    out[order] = placed
+    return list(out)
+
+
+def draw_bit_errors(
+    ax: Axes,
+    curve: BitErrorCurve,
+    theme: Theme,
+    size: float,
+    ticks: tuple[tuple[float, str], ...] = RATE_TICKS,
+) -> None:
+    """Median AUC per model against the bit error rate, with a band from worst to best trial."""
+    plain_axes(ax, theme, size, "y")
+    ax.set_xscale("log")
+    ax.set_xlim(curve.rates[0] / 1.6, curve.rates[-1] * 1.6)
+    ax.set_ylim(0, 1.03)
+    ax.set_yticks(np.arange(0, 1.01, 0.25))
+    ax.set_xticks([r for r, _ in ticks], [label for _, label in ticks])
+    ax.minorticks_off()
+    ax.tick_params(axis="y", length=0)
+    ax.axhline(0.5, color=theme.muted, linewidth=1, linestyle=(0, (4, 3)), zorder=1)
+    ax.text(curve.rates[0] / 1.45, 0.515, "coin flip", fontsize=size - 0.5, color=theme.muted)
+    for model, _, slot in BIT_ERROR_MODELS:
+        color = getattr(theme, slot)
+        band = {"color": color, "alpha": 0.14, "linewidth": 0, "zorder": 2}
+        ax.fill_between(curve.rates, curve.low[model], curve.high[model], **band)
+        ax.plot(
+            curve.rates,
+            curve.median[model],
+            color=color,
+            linewidth=2,
+            marker="o",
+            markersize=6,
+            markeredgecolor=theme.surface,
+            markeredgewidth=1.2,
+            zorder=3,
+            clip_on=False,
+        )
+    # Names at the line ends, outside the plot, nudged apart if the ends are close.
+    ends = [float(curve.median[model][-1]) for model, *_ in BIT_ERROR_MODELS]
+    for (_, label, _), y in zip(BIT_ERROR_MODELS, spread_labels(ends, 0.09), strict=True):
+        x = curve.rates[-1] * 2.0
+        ax.text(x, y, label, fontsize=size, color=theme.ink, va="center", clip_on=False)
+
+
+def plot_bit_errors(t: Tradeoffs, theme: Theme, path: Path) -> None:
+    """Small multiples: pump audio and rotor vibration, AUC as the models' memory fails."""
+    fig = plt.figure(figsize=(10, 5.2), facecolor=theme.surface)
+    panels = (
+        (PUMP, "Pump faults, audio (MIMII)"),
+        (ROTOR, "Rotor imbalance, vibration (MAFAULDA)"),
+    )
+    for i, (stem, name) in enumerate(panels):
+        ax = fig.add_axes((0.07 + i * 0.475, 0.2, 0.34, 0.5))
+        draw_bit_errors(ax, t.bit_errors[stem], theme, 9.5)
+        ax.text(0, 1.06, name, transform=ax.transAxes, fontsize=11, weight="bold", color=theme.ink)
+        if i == 0:
+            ax.set_ylabel("AUC", fontsize=10, color=theme.ink_2)
+    title = "HDC keeps separating faults as its memory fails; Mahalanobis does not"
+    subtitle = (
+        "Share of stored bits flipped after learning, against AUC: median line, band from worst to"
+        " best of 12 random\ncorruptions per rate. Flips hit everything each model reads while"
+        " scoring; HDC stores about 4 times more bits."
+    )
+    note = (
+        "From robustness.py bit-errors. At the threshold set before the corruption, HDC keeps"
+        " catching faults but adds false alarms,\nwhile Mahalanobis starts missing faults. See"
+        " docs/evaluation-results.md."
+    )
+    fig.text(0.03, 0.96, title, fontsize=15, weight="bold", color=theme.ink, va="top")
+    fig.text(0.03, 0.885, subtitle, fontsize=10.5, color=theme.ink_2, va="top", linespacing=1.35)
+    fig.text(0.03, 0.02, note, fontsize=8.5, color=theme.muted, va="bottom", linespacing=1.3)
+    save(fig, path)
+
+
+def poster_accuracy(ax: Axes, t: Tradeoffs, theme: Theme) -> None:
+    """Mean AUC over the splits: both models on both datasets, plus per-speed HDC on rotors."""
+    plain_axes(ax, theme, 12, "x")
+    rows = (
+        ("Pump faults, audio", PUMP, ("hdc-binary", "mahalanobis")),
+        (
+            "Rotor imbalance, vibration",
+            ROTOR,
+            ("hdc-binary", "mahalanobis", "hdc-binary-per-recording"),
+        ),
+    )
+    styles = {  # color slot, hollow, value label above (+) or below (-) the dot
+        "hdc-binary": ("accent", False, 1),
+        "mahalanobis": ("accent_2", False, -1),
+        "hdc-binary-per-recording": ("accent", True, 1),
+    }
+    ax.set_xlim(0.85, 1.0)
+    ax.set_xticks(np.arange(0.85, 1.001, 0.05))
+    ax.set_ylim(-0.7, len(rows) - 0.2)
+    ax.set_yticks([])
+    for row, (name, stem, models) in enumerate(rows):
+        y = len(rows) - 1 - row
+        ax.text(0.85, y + 0.42, name, fontsize=13, color=theme.ink, va="bottom")
+        for model in models:
+            slot, hollow, side = styles[model]
+            value = float(t.splits[stem][model].mean())
+            ax.plot(
+                value,
+                y,
+                "o",
+                markersize=12,
+                clip_on=False,
+                zorder=4 if model == "hdc-binary" else 3,
+                **dot_style(theme, getattr(theme, slot), hollow),
+            )
+            va = "bottom" if side > 0 else "top"
+            ax.text(
+                value,
+                y + side * 0.17,
+                f"{value:.3f}",
+                fontsize=11.5,
+                color=theme.ink_2,
+                ha="center",
+                va=va,
+            )
+    ax.set_xlabel("Mean AUC over 20 train and test splits", fontsize=12, color=theme.ink_2)
+    handles = [
+        plt.Line2D([], [], marker="o", linestyle="", markersize=11, **dot_style(theme, c, h))
+        for c, h in ((theme.accent, False), (theme.accent_2, False), (theme.accent, True))
+    ]
+    labels = ["HDC, one prototype", "Mahalanobis", "HDC, prototype per speed"]
+    legend = ax.legend(
+        handles, labels, loc="upper left", bbox_to_anchor=(0, -0.2), frameon=False, fontsize=12
+    )
+    for text in legend.get_texts():
+        text.set_color(theme.ink)
+
+
+def poster_hardware(fig: Figure, t: Tradeoffs, theme: Theme, x: float) -> None:
+    """Three measured numbers, then the CPU timing that cuts the other way."""
+    stats = (
+        (
+            f"{FPGA_DSP} of {FPGA_DSP_TOTAL}",
+            "multiplier blocks used on the iCE40 FPGA:\nHDC learns by counting and scores with XOR",
+        ),
+        (
+            f"{FPGA_CELLS / FPGA_CELLS_TOTAL:.0%}",
+            f"of its {FPGA_CELLS_TOTAL:,} logic cells hold the HDC core\nand its link to the ESP32",
+        ),
+        (
+            f"{FPGA_MATCHED:,} of {FPGA_MATCHED:,}",
+            "FPGA scores matched the ESP32's\nin the connected-board test",
+        ),
+    )
+    for i, (number, caption) in enumerate(stats):
+        y = 0.635 - i * 0.145
+        fig.text(x, y, number, fontsize=30, weight="bold", color=theme.ink, va="top")
+        fig.text(x, y - 0.058, caption, fontsize=12.5, color=theme.ink_2, va="top", linespacing=1.3)
+    maha = t.timing["audio", "mahalanobis", "score"]
+    hdc = t.timing["audio", "hdc", "score"]
+    honest = (
+        f"On a CPU, Mahalanobis is the faster one: {maha:.2g} µs per\naudio window against"
+        f" {hdc:.0f} µs for HDC on a PC. Both fit easily\nin the {AUDIO_HOP_MS} ms between windows."
+    )
+    fig.text(x, 0.175, honest, fontsize=12, color=theme.muted, va="top", linespacing=1.35)
+
+
+def plot_poster(t: Tradeoffs, theme: Theme, path: Path) -> None:
+    """1920 x 1080 slide for the demo table: accuracy, memory errors and hardware cost."""
+    fig = plt.figure(figsize=(16, 9), facecolor=theme.surface)
+    fig.text(
+        0.04,
+        0.94,
+        "Why M.A.R.S. scores with HDC",
+        fontsize=32,
+        weight="bold",
+        color=theme.ink,
+        va="top",
+    )
+    subtitle = (
+        "Mahalanobis is the classical baseline, and on a processor it runs faster.\nHDC is what"
+        " lets the detector move off the processor, into a small FPGA and later a custom chip."
+    )
+    fig.text(0.04, 0.865, subtitle, fontsize=15, color=theme.ink_2, va="top", linespacing=1.35)
+    pump = t.splits[PUMP]
+    pump_verdict = verdict(pump["hdc-binary"].mean(), pump["mahalanobis"].mean())
+    pump_verdict = {"matches the baseline": "Matches Mahalanobis", "leads": "Leads"}.get(
+        pump_verdict, "Trails"
+    )
+    columns = (
+        (
+            "Accuracy",
+            f"{pump_verdict} on pump faults. Trails on rotors,\n"
+            "unless it learns a prototype per speed.",
+        ),
+        (
+            "When memory fails",
+            "Pump audio as stored bits flip: HDC still\nseparates faults, Mahalanobis falls apart.",
+        ),
+        (
+            "Hardware",
+            "No multipliers, so it fits in a small FPGA.\nThe HDC design on the UPduino's iCE40:",
+        ),
+    )
+    xs = (0.04, 0.37, 0.70)
+    for x, (heading, takeaway) in zip(xs, columns, strict=True):
+        fig.text(x, 0.77, heading, fontsize=20, weight="bold", color=theme.ink, va="top")
+        fig.text(x, 0.72, takeaway, fontsize=13, color=theme.ink_2, va="top", linespacing=1.3)
+    poster_accuracy(fig.add_axes((0.04, 0.31, 0.26, 0.31)), t, theme)
+    ax = fig.add_axes((0.385, 0.2, 0.2, 0.42))
+    draw_bit_errors(ax, t.bit_errors[PUMP], theme, 11.5, RATE_TICKS[1::2])
+    ax.set_ylabel("AUC", fontsize=12, color=theme.ink_2)
+    poster_hardware(fig, t, theme, xs[2])
+    sources = (
+        "Sources: host/scripts/robustness.py and benchmark_models.py, yosys and nextpnr on"
+        " rtl/spi-hdc, rtl/spi-hdc/README.md. Details and caveats: docs/evaluation-results.md."
+    )
+    fig.text(0.04, 0.035, sources, fontsize=10.5, color=theme.muted, va="bottom")
+    save(fig, path, dpi=POSTER_DPI)
+
+
+FIGURE_GROUPS = ("system", "timeline", "explainer", "results", "tradeoffs")
+THEMES = ((LIGHT, ""), (DARK, "-dark"))
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--no-video", action="store_true", help="skip the LinkedIn MP4")
+    parser.add_argument(
+        "--only", nargs="+", choices=FIGURE_GROUPS, help="draw only these figures (default: all)"
+    )
     args = parser.parse_args()
+    wanted = set(args.only or FIGURE_GROUPS)
     IMG_DIR.mkdir(parents=True, exist_ok=True)
     SOCIAL_DIR.mkdir(parents=True, exist_ok=True)
 
-    tl = detection_timeline()
-    example = hdc_example()
-    auc = load_auc()
-    for theme, suffix in ((LIGHT, ""), (DARK, "-dark")):
-        plot_system(theme, IMG_DIR / f"system-diagram{suffix}.png")
-        plot_timeline_wide(tl, theme, IMG_DIR / f"detection-timeline{suffix}.png")
-        plot_hdc_explainer(example, theme, IMG_DIR / f"hdc-explainer{suffix}.png")
-        if auc is not None:
-            plot_results(auc, theme, IMG_DIR / f"results{suffix}.png")
-    if auc is None:
-        print("Results chart skipped: run evaluate.py on mimii and mafaulda with --backend device")
-    plot_social_preview(LIGHT, SOCIAL_DIR / "social-preview.png")
-    plot_timeline_portrait(tl, LIGHT, SOCIAL_DIR / "detection-timeline-portrait.png")
-    if args.no_video:
-        pass
-    elif FFMpegWriter.isAvailable():
-        animate_timeline(tl, LIGHT, SOCIAL_DIR / "detection-timeline.mp4")
-    else:
-        print("ffmpeg is not on PATH, so the MP4 was skipped")
+    if "system" in wanted:
+        for theme, suffix in THEMES:
+            plot_system(theme, IMG_DIR / f"system-diagram{suffix}.png")
+        plot_social_preview(LIGHT, SOCIAL_DIR / "social-preview.png")
+    if "timeline" in wanted:
+        tl = detection_timeline()
+        for theme, suffix in THEMES:
+            plot_timeline_wide(tl, theme, IMG_DIR / f"detection-timeline{suffix}.png")
+        plot_timeline_portrait(tl, LIGHT, SOCIAL_DIR / "detection-timeline-portrait.png")
+        if args.no_video:
+            pass
+        elif FFMpegWriter.isAvailable():
+            animate_timeline(tl, LIGHT, SOCIAL_DIR / "detection-timeline.mp4")
+        else:
+            print("ffmpeg is not on PATH, so the MP4 was skipped")
+    if "explainer" in wanted:
+        example = hdc_example()
+        for theme, suffix in THEMES:
+            plot_hdc_explainer(example, theme, IMG_DIR / f"hdc-explainer{suffix}.png")
+    if "results" in wanted:
+        auc = load_auc()
+        if auc is None:
+            print("Results chart skipped: run evaluate.py on mimii and mafaulda, --backend device")
+        else:
+            for theme, suffix in THEMES:
+                plot_results(auc, theme, IMG_DIR / f"results{suffix}.png")
+    if "tradeoffs" in wanted:
+        tradeoffs = load_tradeoffs()
+        if tradeoffs is None:
+            print(
+                "Trade-off figures skipped: run robustness.py splits and bit-errors on mimii and"
+                " mafaulda, and benchmark_models.py"
+            )
+        else:
+            for theme, suffix in THEMES:
+                plot_rotor_gap(tradeoffs, theme, IMG_DIR / f"rotor-gap{suffix}.png")
+                plot_bit_errors(tradeoffs, theme, IMG_DIR / f"bit-errors{suffix}.png")
+                plot_poster(tradeoffs, theme, IMG_DIR / f"why-hdc-poster{suffix}.png")
     print(f"README figures in {IMG_DIR}, LinkedIn and social preview files in {SOCIAL_DIR}")
 
 
