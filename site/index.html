@@ -232,13 +232,13 @@
             </div>
           </div>
           <figure class="figure finding-figure">
-            <a class="fig-link" href="img/bit-errors.png">
-              <picture>
-                <source media="(prefers-color-scheme: dark)" srcset="img/bit-errors-dark.png">
-                <img src="img/bit-errors.png" width="2000" height="1040" loading="lazy" decoding="async"
+            <picture>
+              <source media="(max-width: 40rem) and (prefers-color-scheme: dark)" srcset="img/bit-errors-mobile-dark.png" width="1080" height="1760">
+              <source media="(max-width: 40rem)" srcset="img/bit-errors-mobile.png" width="1080" height="1760">
+              <source media="(prefers-color-scheme: dark)" srcset="img/bit-errors-dark.png" width="2000" height="1040">
+              <img src="img/bit-errors.png" width="2000" height="1040" loading="lazy" decoding="async"
                      alt="AUC against the share of stored bits flipped, from 1 in a million to 1 in 10, for pump audio and rotor vibration. On pump audio, Mahalanobis falls from 0.99 to a median of 0.53 at 1 bit in 10,000, while HDC stays at 1.000 up to 1 bit in 100 and 0.92 at 1 in 10. On rotor vibration, Mahalanobis falls from 0.97 to 0.78 at 1 in 10,000 and 0.5 from 1 in 300 on, while HDC holds about 0.91 to 1 in 100 and drops to 0.62 at 1 in 10.">
               </picture>
-            </a>
           </figure>
         </div>
 
@@ -254,13 +254,13 @@
             </div>
           </div>
           <figure class="figure finding-figure">
-            <a class="fig-link" href="img/rotor-gap.png">
-              <picture>
-                <source media="(prefers-color-scheme: dark)" srcset="img/rotor-gap-dark.png">
-                <img src="img/rotor-gap.png" width="2000" height="1000" loading="lazy" decoding="async"
+            <picture>
+              <source media="(max-width: 40rem) and (prefers-color-scheme: dark)" srcset="img/rotor-gap-mobile-dark.png" width="1080" height="1640">
+              <source media="(max-width: 40rem)" srcset="img/rotor-gap-mobile.png" width="1080" height="1640">
+              <source media="(prefers-color-scheme: dark)" srcset="img/rotor-gap-dark.png" width="2000" height="1000">
+              <img src="img/rotor-gap.png" width="2000" height="1000" loading="lazy" decoding="async"
                      alt="Dot plot of AUC on 20 train and test splits of MAFAULDA rotor imbalance. Mahalanobis averages 0.976. Mahalanobis without feature correlations averages 0.927, and HDC binary with one prototype 0.917. HDC binary with one prototype per recording, which is one per shaft speed, averages 0.968.">
               </picture>
-            </a>
           </figure>
         </div>
 
@@ -302,7 +302,7 @@
               </tr>
               <tr>
                 <th scope="row">Fault to first alert</th>
-                <td class="result">0.6&nbsp;s</td>
+                <td class="result">0.5&nbsp;s</td>
                 <td>Simulated 25&nbsp;Hz motor, replayed through the node’s C++ detector (chart below)</td>
               </tr>
               <tr>
@@ -320,13 +320,13 @@
         </div>
 
         <figure class="figure">
-          <a class="fig-link" href="img/detection-timeline.png">
-            <picture>
-              <source media="(prefers-color-scheme: dark)" srcset="img/detection-timeline-dark.png">
+          <picture>
+              <source media="(max-width: 40rem) and (prefers-color-scheme: dark)" srcset="img/detection-timeline-mobile-dark.png" width="1080" height="1200">
+              <source media="(max-width: 40rem)" srcset="img/detection-timeline-mobile.png" width="1080" height="1200">
+              <source media="(prefers-color-scheme: dark)" srcset="img/detection-timeline-dark.png" width="2000" height="960">
               <img src="img/detection-timeline.png" width="2000" height="960" loading="lazy" decoding="async"
-                   alt="HDC anomaly score over 140 seconds. After about a minute of learning, the score sits near 5 percent, under a 7.6 percent alert threshold, with no false alarms. Unbalance starts at 100 seconds, the score jumps to about 15 percent, and the first alert comes at 100.6 seconds.">
+                   alt="HDC anomaly score over 140 seconds. After about a minute of learning, the score sits near 5 percent, under a 7.6 percent alert threshold, with no false alarms. Unbalance starts at 100 seconds, the score jumps to about 15 percent, and the first alert comes at 100.5 seconds.">
             </picture>
-          </a>
         </figure>
 
         <p class="more"><a href="https://github.com/traelynbrasseaux/M.A.R.S.-Machine-Anomaly-Recognition-System/blob/main/docs/evaluation-results.md">Full results, method and caveats</a></p>
