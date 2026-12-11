@@ -16,7 +16,7 @@ The node is an ELEGOO ESP-WROOM-32 dev board (original ESP32 with a CP2102 USB-U
   <img alt="HDC anomaly score over 140 seconds. After about a minute of learning, the score sits near 5 percent, under a 7.6 percent alert threshold, with no false alarms. Unbalance starts at 100 seconds, the score jumps to about 15 percent, and the first alert comes at 100.6 seconds." src="docs/img/detection-timeline.png">
 </picture>
 
-The timeline is simulated: a 25 Hz motor whose 1x shaft vibration becomes 4 times stronger at 100 s, replayed through the node's own C++ detector with 40 s of learning and 20 s of calibration. Rebuild every figure on this page with `uv run python scripts/make_figures.py` from `host/`. The same run writes LinkedIn-sized versions, an MP4 of the timeline, and the repo's social preview card to `host/results/social/`.
+The timeline is simulated: a 25 Hz motor whose 1x shaft vibration becomes 4 times stronger at 100 s, replayed through the node's own C++ detector with 40 s of learning and 20 s of calibration. Rebuild every figure on this page with `uv run python scripts/make_figures.py` from `host/`, or some of them with `--only`, for example `--only tradeoffs`. The same run writes LinkedIn-sized versions, an MP4 of the timeline, and the repo's social preview card to `host/results/social/`.
 
 ## Status
 
@@ -25,11 +25,13 @@ The timeline is simulated: a 25 Hz motor whose 1x shaft vibration becomes 4 time
 - [x] Features and models in Python: HDC and a Mahalanobis baseline, evaluated on public datasets
 - [x] Features and models ported to C++ for the node, matching the Python (HDC binary bit for bit)
 - [x] On-device learning, calibration and detection in the node firmware, with commands, score frames, button and LED
+- [x] Binary HDC learning and scoring in Verilog on an iCE40 UP5K FPGA (UPduino), with every score checked against the ESP32
+- [x] HDC compared with Mahalanobis on accuracy, compute cost and memory errors ([why HDC](#why-hdc-and-not-mahalanobis))
 - [ ] Recordings and false alarms per hour on the real rig
 - [ ] Wi-Fi alerts to a gateway (LoRa as a stretch goal)
 - [ ] Magnet-mounted carrier
 - [ ] Fixed-point golden model for the RTL
-- [ ] Feature extraction and HDC in Verilog on an iCE40 UP5K FPGA
+- [ ] Feature extraction in Verilog
 - [ ] SKY130 version
 
 ## How the HDC detector works
@@ -44,7 +46,46 @@ The timeline is simulated: a 25 Hz motor whose 1x shaft vibration becomes 4 time
   <img alt="Dot plot of AUC. On MIMII pump audio, HDC binary scores 0.999 and the Mahalanobis baseline 0.992. On MAFAULDA rotor imbalance, HDC binary scores 0.914 and the baseline 0.963." src="docs/img/results.png">
 </picture>
 
-HDC needs only XOR, counting and comparing, which is what makes it a hardware target. It edges out the Mahalanobis baseline on pump audio and trails it on rotor imbalance. The MAFAULDA records span shaft speeds from about 12 to 61 Hz, and one averaged HDC prototype likely represents that mix less well than a covariance model does; this is not yet tested. See the [evaluation results](docs/evaluation-results.md) for the full numbers and caveats. The results chart reads `host/results/*_device_metrics.csv`, so run `evaluate.py mimii` and `evaluate.py mafaulda` with `--backend device` before rebuilding it.
+HDC needs only XOR, counting and comparing, which is what makes it a hardware target. It edges out the Mahalanobis baseline on pump audio and trails it on rotor imbalance, for reasons the next section tests. See the [evaluation results](docs/evaluation-results.md) for the full numbers and caveats. The results chart reads `host/results/*_device_metrics.csv`, so run `evaluate.py mimii` and `evaluate.py mafaulda` with `--backend device` before rebuilding it.
+
+## Why HDC and not Mahalanobis
+
+Mahalanobis distance is the classical baseline for this job, and on a processor it is the cheaper model. HDC earns its place where the detector goes next: off the processor, into a small FPGA and later a custom chip. The [2026-12-10 evaluation entry](docs/evaluation-results.md#2026-12-10-hdc-against-mahalanobis-on-accuracy-compute-cost-and-memory-errors) has every number and caveat behind this section.
+
+**Accuracy.** Over 20 train and test splits, HDC leads on pump audio (mean AUC 1.000 against 0.989) and trails on rotor imbalance (0.917 against 0.976). The rotor gap comes from feature correlations: without them, Mahalanobis falls to HDC's level. HDC judges each feature against its own normal range, and MAFAULDA's normal records span shaft speeds of 12 to 61 Hz, which makes each feature's normal range wide. Learning one HDC prototype per speed closes 87% of the gap.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/rotor-gap-dark.png">
+  <img alt="Dot plot of AUC on 20 train and test splits of MAFAULDA rotor imbalance. Mahalanobis averages 0.976. Mahalanobis without feature correlations averages 0.927, and HDC binary with one prototype 0.917. HDC binary with one prototype per recording, which is one per shaft speed, averages 0.968." src="docs/img/rotor-gap.png">
+</picture>
+
+**Compute cost.** On a processor, HDC is the slower model. On an FPGA, it needs no multipliers.
+
+| | Mahalanobis | HDC binary |
+|---|---|---|
+| Score one audio window on a PC (node's C++) | 0.55 µs | 71 µs |
+| Finish learning on a PC | 17 µs, a 45 by 45 matrix inverse | 4.5 µs, a majority vote |
+| On the UPduino's iCE40 UP5K FPGA | not built: needs multipliers, and a matrix inverse to learn on the device | 2,041 of 5,280 logic cells (39%), 0 of 8 multiplier blocks, every score matching the ESP32's |
+
+An audio window arrives every 32 ms, so either model keeps up easily on a processor. Speed is not the argument for HDC.
+
+**Memory errors.** Flip random bits in each trained model's memory, and Mahalanobis breaks at error rates HDC shrugs off. One flipped exponent bit in one of its 2,025 matrix entries can swamp every score. HDC spreads each feature across 4,096 bits, so one bad bit moves a score by 1/4,096. At the threshold set before the corruption, HDC keeps catching faults but adds false alarms, while Mahalanobis starts missing faults. This matters for low-voltage memory in a future chip, not for the ESP32 at normal voltage.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/bit-errors-dark.png">
+  <img alt="AUC against the share of stored bits flipped, from 1 in a million to 1 in 10, for pump audio and rotor vibration. On pump audio, Mahalanobis falls from 0.99 to a median of 0.53 at 1 bit in 10,000, while HDC stays at 1.000 up to 1 bit in 100 and 0.92 at 1 in 10. On rotor vibration, Mahalanobis falls from 0.97 to 0.78 at 1 in 10,000 and 0.5 from 1 in 300 on, while HDC holds about 0.91 to 1 in 100 and drops to 0.62 at 1 in 10." src="docs/img/bit-errors.png">
+</picture>
+
+For the demo table, [`docs/img/why-hdc-poster.png`](docs/img/why-hdc-poster.png) puts all three on one 1920 by 1080 slide ([dark version](docs/img/why-hdc-poster-dark.png)). To reproduce the numbers, from `host/`:
+
+```bash
+uv run python scripts/robustness.py splits mafaulda
+uv run python scripts/robustness.py splits mimii --stride 4
+uv run python scripts/robustness.py bit-errors mafaulda
+uv run python scripts/robustness.py bit-errors mimii
+uv run python scripts/benchmark_models.py
+uv run python scripts/make_figures.py --only tradeoffs
+```
 
 ## Current I2C hardware run (protocol version 2)
 
@@ -89,7 +130,7 @@ the upstream hardware; this branch's I2C configuration takes precedence.
 |------|------------------|
 | `firmware/node/` | PlatformIO project for the node: sampling and UART framing. Pins are in `include/pins.h`. |
 | `host/` | Python package `mhm` (uv, Python 3.12): capture tool, simulator, features, models, dataset loaders |
-| `host/scripts/` | Dataset download scripts, `evaluate.py`, and `make_figures.py` for the README figures |
+| `host/scripts/` | Dataset download scripts, `evaluate.py`, `robustness.py` (splits and memory errors), `benchmark_models.py`, and `make_figures.py` for the README figures |
 | `rtl/` | Verilog, starting in Week 4 |
 | `docs/` | [Node to host interface](docs/interface.md), [capture conventions](docs/capture-conventions.md), and [evaluation results](docs/evaluation-results.md); README figures in `docs/img/` |
 | `data/`, `logs/` | Captures, datasets, and logs (gitignored) |

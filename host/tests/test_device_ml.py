@@ -118,3 +118,18 @@ def test_calibration_duration_uses_actual_block_length(kind, fs):
     expected_blocks = int(np.ceil(30 / block_seconds))
     assert np.count_nonzero(r.phase == PHASES.index("calibrate")) == expected_blocks
     assert np.any(r.phase == PHASES.index("detect"))
+
+
+def test_bench_times_every_step():
+    rows = device_ml.bench(45, windows=200)
+    steps = {(model, step) for model, step, _ in rows}
+    assert steps == {
+        ("mahalanobis", "learn"),
+        ("mahalanobis", "finish"),
+        ("mahalanobis", "score"),
+        ("hdc", "learn ranges"),
+        ("hdc", "learn bundle"),
+        ("hdc", "finish"),
+        ("hdc", "score"),
+    }
+    assert all(us >= 0 for _, _, us in rows)

@@ -32,3 +32,5 @@ This tabletop demo recirculates water through a clear tote. MARS monitors the pu
 ## At the table
 
 Train MARS before visitors arrive and keep it powered. If it resets or loses power, repeat baseline training. Introduce the two conditions as **normal flow** and **reduced flow**, and show the return stream and the ESP32 LED. Power down and unplug both devices before draining or packing the tote.
+
+Keep [`img/why-hdc-poster.png`](img/why-hdc-poster.png) open on a laptop beside the tote for the question "why HDC and not a classical model?". The short answer is in the [video script](tech-cup-video-script.md#if-judges-ask-why-hdc-and-not-mahalanobis), and the full numbers are in the [evaluation results](evaluation-results.md#2026-12-10-hdc-against-mahalanobis-on-accuracy-compute-cost-and-memory-errors).

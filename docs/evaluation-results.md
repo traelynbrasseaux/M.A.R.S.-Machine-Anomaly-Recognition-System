@@ -2,6 +2,133 @@
 
 Newest entry first. Each entry records the code it was run on and what hardware it does or does not cover.
 
+## 2026-12-10: HDC against Mahalanobis, on accuracy, compute cost and memory errors
+
+**Status: public datasets, a PC, and the FPGA build tools.** Code at the commit that adds `host/scripts/robustness.py`, on top of `b59a3b8`. No recordings from the real rig. Accuracy and memory-error runs use the Python models (`host/mhm`). Timings use the node's C++ (`firmware/node/lib/ml`) built for a PC. FPGA resources come from yosys and nextpnr on `rtl/spi-hdc`.
+
+This entry asks three questions. Why does HDC trail Mahalanobis on rotor imbalance? Is HDC cheaper to run? And what, if anything, does HDC do better?
+
+### Accuracy over 20 train and test splits
+
+`robustness.py splits` repeats the protocol of the 2026-10-18 entry with split seeds 0 to 19, and adds two controls:
+
+- **Mahalanobis, no correlations:** the sum of squared z-scores, `DiagonalMahalanobis`. Like HDC, it judges each feature against its own normal range and ignores how features vary together.
+- **HDC binary, prototype per recording:** `MultiPrototypeHdc`, one prototype per normal training recording and the nearest one scores. Each MAFAULDA record runs at one shaft speed, so this is one prototype per speed. All prototypes share one quantizer.
+
+**MAFAULDA imbalance** (all windows)
+
+| Model | Mean AUC | Range | Mean pAUC | Recall | FPR |
+|-------|----------|-------|-----------|--------|-----|
+| Mahalanobis | **0.976** | 0.948 to 1.000 | 0.907 | 0.93 | 0.14 |
+| Mahalanobis, no correlations | 0.927 | 0.864 to 0.972 | 0.724 | 0.79 | 0.14 |
+| HDC binary | 0.917 | 0.852 to 0.966 | 0.688 | 0.78 | 0.15 |
+| HDC bipolar | 0.911 | 0.843 to 0.957 | 0.663 | 0.76 | 0.15 |
+| HDC binary, prototype per recording | **0.968** | 0.941 to 0.997 | 0.835 | 0.90 | 0.20 |
+
+**MIMII pump, 6 dB, `id_00`** (every 4th window, to keep 20 splits affordable)
+
+| Model | Mean AUC | Range | Mean pAUC | Recall | FPR |
+|-------|----------|-------|-----------|--------|-----|
+| Mahalanobis | 0.989 | 0.988 to 0.991 | 0.968 | 0.97 | 0.07 |
+| Mahalanobis, no correlations | 1.000 | 0.999 to 1.000 | 0.996 | 1.00 | 0.10 |
+| HDC binary | **1.000** | 1.000 to 1.000 | 0.999 | 1.00 | 0.09 |
+| HDC bipolar | 1.000 | 0.999 to 1.000 | 0.997 | 1.00 | 0.10 |
+| HDC binary, prototype per recording | 1.000 | 0.999 to 1.000 | 0.996 | 1.00 | 0.11 |
+
+Recall and FPR are means at each split's calibration threshold, the 95th percentile of its calibration normals.
+
+1. **HDC's deficit on rotors is real.** HDC binary scored below Mahalanobis on all 20 splits.
+2. **The deficit comes from feature correlations.** Without its correlations, Mahalanobis falls to HDC's level (0.927 against 0.917). Bipolar HDC, which skips the rounding to bits, is no better (0.911), so binarization is not the cause. HDC's prototype holds each feature's typical level, and its Hamming distance adds up per-feature disagreements. It cannot represent "this band is only this loud when that band is too". That matters on MAFAULDA, whose normal records span shaft speeds of about 12 to 61 Hz: the 1x vibration peak moves between frequency bands with speed, so each feature's normal range is wide.
+3. **One prototype per speed closes most of the gap.** It closes 87% of the gap in mean AUC (0.968 against 0.976), less of it at low false alarm rates (pAUC 0.835 against 0.907), and raises false alarms at the calibrated threshold (FPR 0.20 against 0.14). This tests finding 3 of the 2026-10-18 entry after the fact, rather than tuning for it. On the node, it would mean learning once per operating speed. The FPGA core holds one prototype per stream, so that needs RTL changes.
+4. **On pump audio, HDC leads on every split** (1.000 against 0.989). There, dropping the correlations helps Mahalanobis (0.989 to 1.000). One possible cause, not tested: the 13 MFCCs are linear combinations of the 32 log mel bands, so the audio covariance is nearly singular, and the ridge only partly steadies its inverse.
+
+### Compute cost
+
+`benchmark_models.py` times the node's C++ on a PC (AMD Ryzen 7 7800X3D, Windows 11, `-O2`), the fastest of 5 runs of 2,000 windows each. An ESP32 is slower, but the comparison between models should hold. ESP32 timings are not measured yet.
+
+| Step | Mahalanobis, 33 vibration features | HDC, 33 vibration features | Mahalanobis, 45 audio features | HDC, 45 audio features |
+|------|------|------|------|------|
+| Score one window | 0.27 µs | 53 µs | 0.55 µs | 71 µs |
+| Learn from one window | 0.14 µs | 51 µs (bundling) | 0.23 µs | 68 µs (bundling) |
+| Finish learning, once | 7 µs (matrix inverse) | 4.5 µs | 17 µs (matrix inverse) | 4.5 µs |
+
+HDC's score includes the bipolar score, which the node computes alongside the binary one. A window arrives every 32 ms for audio (512 samples at 16 kHz) and every 640 ms for vibration (512 samples at 800 Hz).
+
+**On a processor, HDC is the slower model, by about 130 times per audio window.** A CPU handles HDC's 4,096-bit patterns about one bit at a time, while Mahalanobis needs about 2,000 multiply-adds. Both models use a small fraction of the time between windows, so speed on a processor is not an argument for HDC.
+
+**On the FPGA, HDC needs no multipliers.** `rtl/spi-hdc` (the HDC core plus its SPI bridge to the ESP32), built for the UPduino's iCE40 UP5K:
+
+| Resource | Used |
+|----------|------|
+| Logic cells | 2,041 of 5,280 (39%) |
+| DSP multiplier blocks | 0 of 8 |
+| SPRAM blocks | 2 of 4 |
+| Block RAM (EBR) | 2 of 30 |
+| Timing | meets 24 MHz, 29.1 MHz maximum |
+
+The core learns by counting votes and scores with XOR and bit counts. Its constant multiplications compile to shifts and adds, and the build passes no `-dsp` flag to `synth_ice40`. The upstream RTL notes (`feat/fpga-rtl`) put the core at about 2 ms per window at 24 MHz, using one 16-bit datapath to save logic. Each 64-byte SPI message takes about 5 ms at 100 kHz.
+
+Mahalanobis could also go on this FPGA: scoring 45 features takes 2,025 multiply-adds per window, which its 8 DSP blocks could handle. The hard part would be learning on the device, which needs a 45 by 45 matrix inverse, in double precision on the ESP32 today, done in fixed-point logic instead. Nobody has built that, so this is a harder design, not an impossible one.
+
+### Memory errors
+
+`robustness.py bit-errors` trains each model once (split seed 0, every 8th window), sets its threshold from the calibration normals, then flips random bits in everything the model reads while scoring and scores the test set again. Each bit flips independently with the given probability, once, after learning. There are 12 random corruptions per rate.
+
+- **Mahalanobis** (67,680 bits for audio): mean, 1/std and the precision matrix, as float32.
+- **HDC binary** (260,928 bits for audio): the prototype, the quantizer's edges and widths as float32, and the whole item memory (feature IDs, level patterns, tiebreak pattern). HDC takes about 4 times as many flips at each rate.
+
+Median AUC, with the worst of the 12 trials in brackets:
+
+| Bits flipped | Pump: Mahalanobis | Pump: HDC binary | Rotor: Mahalanobis | Rotor: HDC binary |
+|---|---|---|---|---|
+| None | 0.990 | 1.000 | 0.966 | 0.917 |
+| 1 in 100,000 | 0.990 (0.987) | 1.000 (1.000) | 0.966 (0.966) | 0.917 (0.917) |
+| 1 in 10,000 | **0.534** (0.000) | 1.000 (1.000) | **0.784** (0.441) | 0.917 (0.917) |
+| 1 in 1,000 | 0.220 (0.000) | 1.000 (0.996) | 0.431 (0.182) | 0.915 (0.880) |
+| 1 in 100 | 0.500 (0.005) | 1.000 (0.995) | 0.500 (0.343) | 0.906 (0.847) |
+| 1 in 10 | 0.500 (0.500) | 0.923 (0.132) | 0.500 (0.500) | 0.619 (0.350) |
+
+At the threshold set before the corruption, pump audio:
+
+| Bits flipped | Mahalanobis: recall | Mahalanobis: FPR | HDC: recall | HDC: FPR |
+|---|---|---|---|---|
+| None | 0.98 | 0.08 | 1.00 | 0.09 |
+| 1 in 10,000 | 0.48 | 0.34 | 1.00 | 0.14 |
+| 1 in 1,000 | 0.35 | 0.32 | 1.00 | 0.98 |
+| 1 in 10 | 0.00 | 0.00 | 1.00 | 1.00 |
+
+1. **Mahalanobis breaks at error rates HDC shrugs off.** On pump audio, its median AUC falls to 0.53 at 1 bit in 10,000, and some trials at 3 in 100,000 already fall to 0.24. HDC keeps a median of 0.999 or better through 3 bits in 100, despite holding 4 times as many bits.
+2. **Why:** one flipped high exponent bit in one of Mahalanobis's 2,025 matrix entries makes that entry enormous, and it then dominates every score. AUCs below 0.5 mean the ranking has turned upside down. HDC spreads each feature across 4,096 bits, so one bad bit moves a score by 1/4,096.
+3. **The two fail differently.** At the old threshold, HDC keeps catching every fault but adds false alarms, because a corrupted item memory pushes every score up. Its ranking survives, so running `learn` again restores it. Mahalanobis starts missing faults while also raising false alarms. At high rates its scores become NaN, which never crosses a threshold, so it goes silent and misses everything. For a safety monitor, false alarms are the better way to fail.
+4. **This matters for future hardware, not today's node.** At normal voltage, memory errors on the ESP32 are rare, so none of this changes how the current node behaves. Error rates in this range appear when memory runs at reduced voltage to save energy, as a custom chip might. This entry measures no hardware error rates. On the FPGA, a reset regenerates the item memory from the LFSR, though not a learned prototype.
+
+Caveats: one split, every 8th window, and a single round of corruption after learning rather than errors that keep arriving. A NaN quantizer edge reads as level 0, a choice, because the node's C++ leaves that cast undefined.
+
+### What this means for the design
+
+- On a processor, Mahalanobis is cheaper. It is also more accurate on variable-speed rotors, unless HDC learns a prototype per speed.
+- HDC's case is about where the detector runs next. It needs no multipliers and no matrix inverse to learn, it fits in 39% of a small FPGA with every score matching the ESP32's, and it fails safe when its memory fails.
+- It matches or beats Mahalanobis on pump audio, which is the demo's target.
+
+### Reproducing
+
+```bash
+cd host
+uv run python scripts/robustness.py splits mafaulda
+uv run python scripts/robustness.py splits mimii --stride 4
+uv run python scripts/robustness.py bit-errors mafaulda
+uv run python scripts/robustness.py bit-errors mimii
+uv run python scripts/benchmark_models.py
+uv run python scripts/make_figures.py --only tradeoffs
+```
+
+FPGA resources, from the repository root with OSS CAD Suite on PATH:
+
+```bash
+yosys -p 'read_verilog rtl/src/mem/ice40/spram.v rtl/src/hdc_core.v rtl/spi-hdc/bridge.v rtl/spi-hdc/top.v; synth_ice40 -top top -json logs/spi-hdc.json'
+nextpnr-ice40 --up5k --package sg48 --freq 24 --json logs/spi-hdc.json --pcf rtl/spi-hdc/pins.pcf --asc logs/spi-hdc.asc
+```
+
 ## 2026-10-18: pre-hardware baseline
 
 **Status: pre-hardware.** Code at commit `708a4e8`. Martin has the ESP32 board wired to both sensors and streaming, but no recordings from the real rig are in these results, and the on-device ML firmware has not yet run on the board. Every number below comes from public datasets or the simulator, computed on a PC, both in Python (`host/mhm`) and with the node's C++ (`firmware/node/lib/ml`) built for the PC.
@@ -98,7 +225,7 @@ The node's full detector (learning, calibration and 1 s detection blocks) was re
 
 1. **The C++ matches the Python.** Mahalanobis gives identical results on both datasets. HDC is within 0.006 AUC, a difference that comes from the node's two-phase learning.
 2. **All three models separate the MIMII pump faults** (AUC 0.99 or better), with HDC slightly ahead.
-3. **On MAFAULDA, Mahalanobis leads** (0.963 against 0.91 to 0.92). A likely cause, not yet tested: the records span shaft speeds of about 12 to 61 Hz, and one averaged HDC prototype represents a multi-speed "normal" less well than a covariance model does. Prototypes per speed range would test that.
+3. **On MAFAULDA, Mahalanobis leads** (0.963 against 0.91 to 0.92). A likely cause, not yet tested: the records span shaft speeds of about 12 to 61 Hz, and one averaged HDC prototype represents a multi-speed "normal" less well than a covariance model does. Prototypes per speed range would test that. *Tested in the 2026-12-10 entry: one prototype per speed closes 87% of the AUC gap.*
 4. **Thresholds, more than separation, limit recall and false alarms.** MAFAULDA recall was 0.44 to 0.83 at zero false alarms, because the threshold came from only 6 calibration records. On the simulator, false alarms ran from 4% to 33% in this table, and from 0% to 33% across split seeds, depending on which run calibrated.
 5. **False alarms per hour is the number that matters on the real machine.** A false alarm rate near 10% on 10 s clips would mean about 30 false alarms an hour.
 

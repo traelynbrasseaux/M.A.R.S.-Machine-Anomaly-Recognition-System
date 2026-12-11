@@ -36,6 +36,26 @@ def run(*args: object) -> None:
     subprocess.run([str(CLI), *map(str, args)], check=True)
 
 
+def bench(n_features: int, windows: int = 2000) -> list[tuple[str, str, float]]:
+    """Time the C++ models' steps on this computer: (model, step, microseconds) rows.
+
+    Learn and score steps are per window; finish steps run once per learning run.
+    """
+    if not CLI.exists():
+        raise FileNotFoundError(f"{CLI} is missing; run `pio run -e native -d firmware/node`")
+    out = subprocess.run(
+        [str(CLI), "bench", str(n_features), str(windows)],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout
+    rows = []
+    for line in out.splitlines():
+        model, step, us = line.split(",")
+        rows.append((model, step, float(us)))
+    return rows
+
+
 def features(kind: Kind, signal: np.ndarray, fs: float) -> np.ndarray:
     """Per-window features from the C++ extractor, (n_windows, 33) for accel or (n_windows, 45)."""
     with tempfile.TemporaryDirectory() as tmp:
