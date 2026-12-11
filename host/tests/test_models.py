@@ -2,8 +2,8 @@ import numpy as np
 import pytest
 
 from mhm.models import AnomalyModel
-from mhm.models.hdc import HdcScorer, item_memory, lfsr_bits
-from mhm.models.mahalanobis import Mahalanobis
+from mhm.models.hdc import HdcScorer, MultiPrototypeHdc, item_memory, lfsr_bits
+from mhm.models.mahalanobis import DiagonalMahalanobis, Mahalanobis
 
 N_FEATURES = 16
 
@@ -25,8 +25,14 @@ def data() -> tuple[np.ndarray, np.ndarray, np.ndarray]:
 
 @pytest.mark.parametrize(
     "model",
-    [Mahalanobis(), HdcScorer(mode="binary"), HdcScorer(mode="bipolar")],
-    ids=["mahalanobis", "hdc-binary", "hdc-bipolar"],
+    [
+        Mahalanobis(),
+        DiagonalMahalanobis(),
+        HdcScorer(mode="binary"),
+        HdcScorer(mode="bipolar"),
+        MultiPrototypeHdc(),
+    ],
+    ids=["mahalanobis", "mahalanobis-diagonal", "hdc-binary", "hdc-bipolar", "hdc-multi"],
 )
 def test_normal_low_anomaly_high(model: AnomalyModel, data):
     train, normal, anomalous = data
@@ -62,3 +68,40 @@ def test_hdc_is_reproducible_from_seed(data):
     c = HdcScorer(seed=8).fit(train).score(normal)
     np.testing.assert_array_equal(a, b)
     assert not np.array_equal(a, c)
+
+
+def test_diagonal_mahalanobis_ignores_correlations():
+    rng = np.random.default_rng(3)
+    a = rng.normal(size=5000)
+    train = np.stack([a, a + 0.1 * rng.normal(size=5000)], axis=1)
+    # Each feature is in its normal range, but together they break the learned correlation.
+    odd = np.array([[1.5, -1.5]])
+    typical = np.array([[1.5, 1.5]])
+    full, diagonal = Mahalanobis().fit(train), DiagonalMahalanobis().fit(train)
+    assert full.score(odd)[0] > 50 * full.score(typical)[0]
+    assert diagonal.score(odd)[0] == pytest.approx(diagonal.score(typical)[0], rel=0.05)
+
+
+def test_one_prototype_matches_hdc_binary(data):
+    train, normal, anomalous = data
+    single = HdcScorer(mode="binary").fit(train)
+    multi = MultiPrototypeHdc().fit(train)
+    windows = np.concatenate([normal, anomalous])
+    np.testing.assert_array_equal(multi.score(windows), single.score(windows))
+
+
+def test_prototype_per_operating_point(data):
+    """Two operating points: one averaged prototype blurs them, a prototype each keeps both."""
+    train, normal, _ = data
+    shift = 3 * train.std(axis=0)
+    low, high = train[:1500] - shift, train[1500:] + shift
+    test_low, test_high = normal[:250] - shift, normal[250:] + shift
+    between = normal[:250]  # in neither mode, though inside the overall normal range
+    single = HdcScorer(mode="binary").fit(np.concatenate([low, high]))
+    in_mode = np.concatenate([single.score(test_low), single.score(test_high)])
+    assert np.median(single.score(between)) < np.median(in_mode)
+
+    multi = MultiPrototypeHdc().fit_groups([low, high])
+    assert len(multi.prototypes) == 2
+    in_mode = np.concatenate([multi.score(test_low), multi.score(test_high)])
+    assert np.median(multi.score(between)) > np.quantile(in_mode, 0.95)

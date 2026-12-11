@@ -1,6 +1,6 @@
 """HDC prototype scorer with an LFSR item memory, kept simple enough to mirror in RTL."""
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
 from typing import Literal, Self
 
@@ -118,4 +118,45 @@ class HdcScorer:
                     np.linalg.norm(e, axis=1) * np.linalg.norm(self.prototype)
                 )
                 parts.append(1 - cosine)
+        return np.concatenate(parts) if parts else np.empty(0)
+
+
+@dataclass
+class MultiPrototypeHdc:
+    """HDC binary with one prototype per normal recording, scoring the nearest one.
+
+    One averaged prototype represents a machine with one operating point well, but a normal that
+    spans several, such as a range of shaft speeds, less well. Learning a prototype per recording
+    (per speed, on MAFAULDA) keeps each one sharp. All prototypes share one quantizer.
+    """
+
+    dim: int = 4096
+    n_levels: int = 16
+    seed: int = 0x1234ABCD
+    range_sigma: float = 6.0
+    scorer: HdcScorer = field(init=False, repr=False)
+    prototypes: np.ndarray = field(init=False, repr=False)
+
+    def fit(self, normal_windows: np.ndarray) -> Self:
+        return self.fit_groups([normal_windows])
+
+    def fit_groups(self, groups: Sequence[np.ndarray]) -> Self:
+        """One prototype per group of normal windows, such as one recording."""
+        self.scorer = HdcScorer(
+            dim=self.dim,
+            n_levels=self.n_levels,
+            mode="binary",
+            seed=self.seed,
+            range_sigma=self.range_sigma,
+        )
+        self.scorer.fit_quantizer(np.concatenate(groups))
+        self.prototypes = np.stack([self.scorer.bundle(g).prototype for g in groups])
+        return self
+
+    def score(self, windows: np.ndarray) -> np.ndarray:
+        x = np.asarray(windows, np.float64)
+        parts = []
+        for e in self.scorer.encoded_chunks(x):
+            distances = [np.count_nonzero(e != p, axis=1) for p in self.prototypes]
+            parts.append(np.min(distances, axis=0) / self.dim)
         return np.concatenate(parts) if parts else np.empty(0)
