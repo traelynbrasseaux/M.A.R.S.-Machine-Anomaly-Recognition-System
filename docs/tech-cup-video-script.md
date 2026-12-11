@@ -26,6 +26,8 @@ Use this ending instead if the reduced-flow alert does not hold up in rehearsal 
 
 Optional cutaway during the first sentence: `docs/img/bit-errors.png`, or the middle panel of `docs/img/why-hdc-poster.png`.
 
+This outro replaces the first draft's, which opened with "MARS needs no fault data and no cloud". If that version was already filmed, rerecord this part.
+
 ## Clips for Martin (3 to 5 s each, phone vertical)
 
 1. Wide shot: tote, pump running, water returning, MARS on the brace
@@ -51,12 +53,15 @@ Optional cutaway during the first sentence: `docs/img/bit-errors.png`, or the mi
 | "all two thousand matched" | 2,000 of 2,000 FPGA scores matched the ESP32 reference in the final connected-board run. See [the FPGA README](../rtl/spi-hdc/README.md#hardware-acceptance-result). |
 | "the FPGA does the learning and scoring" | Shortened. The FPGA bundles and scores binary HDC on features the ESP32 extracts and quantizes. Mahalanobis and bipolar HDC stay on the ESP32. |
 | "it needs no multipliers, so it runs on a tiny FPGA" | The HDC design uses 0 of the iCE40 UP5K's 8 multiplier blocks and 2,041 of its 5,280 logic cells (39%). See [evaluation results](evaluation-results.md#compute-cost). |
-| "it fails safe when its memory gets corrupted" | With random bits flipped in each model's memory, HDC keeps catching faults but adds false alarms, while Mahalanobis starts missing faults. See [evaluation results](evaluation-results.md#memory-errors). This matters for low-voltage memory in a future chip, not for the ESP32 today. |
+| "it fails safe when its memory gets corrupted" | With random bits flipped in each trained model's memory, HDC keeps catching every pump fault but adds false alarms. From 1 bit in 10,000 to 1 in 100, Mahalanobis misses half or more of the pump faults while also flagging a third or more of normal clips. At 1 bit in 10, its scores become invalid and it never alerts. See [evaluation results](evaluation-results.md#memory-errors). This matters for low-voltage memory in a future chip, not for the ESP32 today. |
 
 ## If judges ask why HDC and not Mahalanobis
 
 Show `docs/img/why-hdc-poster.png` and say:
 
-> "On a processor, Mahalanobis is faster, and it's more accurate on variable-speed rotors. HDC is how the detector gets off the processor: it uses no multipliers, fits in 39% of a small FPGA, and fails safe when its memory gets corrupted. It also leads on pump faults, which is what we're demoing. On rotors, learning one prototype per speed closes most of the gap."
+> "On a processor, Mahalanobis is faster, and it's more accurate on variable-speed rotors. HDC is how the detector gets off the processor: it uses no multipliers, fits in 39% of a small FPGA, and fails safe when its memory gets corrupted. It also leads on pump faults, which is what we're demoing. On rotors, learning one prototype per speed closes most of the gap, at the cost of a few more false alarms."
 
-Do not say HDC is faster or more accurate in general. On a PC it takes 71 µs per audio window against 0.55 µs for Mahalanobis.
+Do not say HDC is faster or more accurate in general. On a PC it takes 71 µs per audio window against 0.55 µs for Mahalanobis. The numbers behind the answer, over 20 data splits:
+
+- **Pump faults:** HDC leads on every split, mean AUC 1.000 against 0.989.
+- **Rotor imbalance:** HDC 0.917 against Mahalanobis 0.976. One prototype per speed brings HDC to 0.968, but at the calibrated threshold it flags 20% of normal recordings, against 14% for Mahalanobis.
