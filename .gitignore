@@ -33,3 +33,6 @@ firmware/**/.vscode/
 .DS_Store
 Thumbs.db
 .idea/
+
+# Site build output (site/build.sh)
+_site/

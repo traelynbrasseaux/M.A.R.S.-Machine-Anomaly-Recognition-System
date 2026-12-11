@@ -1,12 +1,12 @@
 # MARS Tech Cup video script
 
-A 60-second video for the Nexus Technology Cup college track. Trae films the intro and outro. Martin films the hardware and demo where the pump sits. Each person films their own part on a phone held vertical, not from a video call recording. The finished video must mention the live demo on Tuesday, December 15.
+A 60-second video for the Nexus Technology Cup college track. Traelyn Brasseaux films the intro and outro. Martin Cook films the hardware and demo where the pump sits. Each person films their own part on a phone held vertical, not from a video call recording. The finished video must mention the live demo on Tuesday, December 15.
 
 ## Script (about 140 words, about 60 s)
 
 Spoken at about 2.5 words a second, each part runs 15 to 20 seconds.
 
-### 1. Trae: intro (about 18 s, on camera)
+### 1. Traelyn: intro (about 18 s, on camera)
 
 > "Hi, I'm Trae Brasseaux with team MARS from UL Lafayette. Machines shake and sound different before they fail. MARS learns what's normal for each machine and flags anything that isn't. I built the detection model: on public factory pump recordings, it flagged all 100 faulty ones."
 
@@ -20,9 +20,9 @@ Use this ending instead if the reduced-flow alert does not hold up in rehearsal 
 
 > "…Press BOOT, and it learns normal in about 90 seconds. Every score from the FPGA is checked by the ESP32. In testing, all two thousand matched."
 
-### 3. Trae: outro (about 18 s, on camera)
+### 3. Traelyn: outro (about 18 s, on camera)
 
-> "We chose HDC because it needs no multipliers, so it runs on a tiny FPGA, and it fails safe when its memory gets corrupted. Next, we're adding Wi-Fi alerts and a magnetic mount. Come see it live at our demo on Tuesday, December 15. Thanks!"
+> "We chose HDC because it needs no multipliers, so it runs on a tiny FPGA, and it fails safe when its memory gets corrupted. Next, we're adding LoRa alerts and a casing with a magnetic mount. Come see it live at our demo on Tuesday, December 15. Thanks!"
 
 Optional cutaway during the first sentence: `docs/img/bit-errors.png`, or the middle panel of `docs/img/why-hdc-poster.png`.
 

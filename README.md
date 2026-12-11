@@ -1,26 +1,28 @@
 # M.A.R.S. (Machine Anomaly Recognition System)
 
-[![tests](https://github.com/traelynbrasseaux/M.A.R.S.-Machine-Anomaly-Recognition-System-/actions/workflows/tests.yml/badge.svg)](https://github.com/traelynbrasseaux/M.A.R.S.-Machine-Anomaly-Recognition-System-/actions/workflows/tests.yml)
+[![tests](https://github.com/traelynbrasseaux/M.A.R.S.-Machine-Anomaly-Recognition-System/actions/workflows/tests.yml/badge.svg)](https://github.com/traelynbrasseaux/M.A.R.S.-Machine-Anomaly-Recognition-System/actions/workflows/tests.yml)
 
-A magnet-mounted sensor node that learns a machine's normal vibration and sound signature and flags anomalies such as rotor unbalance, loose mounting, and pump intake clogs. Built for the Nexus Technology Cup (finals December 14 to 16, 2026).
+A sensor node that learns a machine's normal vibration and sound signature and flags anomalies such as rotor unbalance, loose mounting, and pump intake clogs. Built by Traelyn Brasseaux and Martin Cook (Team MARS, UL Lafayette) for the Nexus Technology Cup (finals December 14 to 16, 2026).
 
-The node is an ELEGOO ESP-WROOM-32 dev board (original ESP32 with a CP2102 USB-UART chip) carrying an ADXL345 accelerometer (3200 Hz, SPI) and an INMP441 microphone (16 kHz, I2S). Right now it streams raw samples to a laptop over UART so the features and models can be developed on the host. Later phases add Wi-Fi alerts to a gateway (a LoRa module is a stretch goal) and move feature extraction and HDC scoring into Verilog for an iCE40 UP5K and SKY130.
+**Project site:** <https://traelynbrasseaux.github.io/M.A.R.S.-Machine-Anomaly-Recognition-System/>
+
+The node is an ELEGOO ESP-WROOM-32 dev board (original ESP32 with a CP2102 USB-UART chip) carrying an ADXL345 accelerometer (800 Hz over I2C; 3,200 Hz in the SPI design) and an INMP441 microphone (16 kHz, I2S). It learns a machine's normal and detects faults on the board, its blue LED going solid on an alert, and a UPduino's iCE40 UP5K FPGA runs the binary HDC learning and scoring, with every score checked against the ESP32. Next come LoRa alerts and a casing with a magnetic mount; later, custom silicon (an ASIC).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/system-diagram-dark.png">
-  <img alt="Pipeline from a magnet-mounted carrier on a machine, through an accelerometer and microphone, feature extraction and an HDC detector, to a radio alert. The node's part runs on an ESP32 now, then moves to an iCE40 FPGA and later a SKY130 chip." src="docs/img/system-diagram.png">
+  <img alt="Pipeline from a machine, through an accelerometer and microphone, feature extraction and an HDC detector, to an alert: the blue LED now, LoRa alerts next. The node's part runs on an ESP32 and an iCE40 FPGA now, and later on custom silicon." src="docs/img/system-diagram.png">
 </picture>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/detection-timeline-dark.png">
-  <img alt="HDC anomaly score over 140 seconds. After about a minute of learning, the score sits near 5 percent, under a 7.6 percent alert threshold, with no false alarms. Unbalance starts at 100 seconds, the score jumps to about 15 percent, and the first alert comes at 100.6 seconds." src="docs/img/detection-timeline.png">
+  <img alt="HDC anomaly score over 140 seconds. After about a minute of learning, the score sits near 5 percent, under a 7.6 percent alert threshold, with no false alarms. Unbalance starts at 100 seconds, the score jumps to about 15 percent, and the first alert comes at 100.5 seconds." src="docs/img/detection-timeline.png">
 </picture>
 
-The timeline is simulated: a 25 Hz motor whose 1x shaft vibration becomes 4 times stronger at 100 s, replayed through the node's own C++ detector with 40 s of learning and 20 s of calibration. Rebuild every figure on this page with `uv run python scripts/make_figures.py` from `host/`, or some of them with `--only`, for example `--only tradeoffs`. The same run writes LinkedIn-sized versions, an MP4 of the timeline, and the repo's social preview card to `host/results/social/`.
+The timeline is simulated: a 25 Hz motor whose 1x shaft vibration becomes 4 times stronger at 100 s, replayed through the node's own C++ detector with 40 s of learning and 20 s of calibration. Rebuild every figure on this page with `uv run python scripts/make_figures.py` from `host/`, or some of them with `--only`, for example `--only tradeoffs`. The same run writes phone-sized versions of the wide charts for the project site (`*-mobile.png`), and LinkedIn-sized versions, an MP4 of the timeline, and the repo's social preview card to `host/results/social/`.
 
 ## Status
 
-- [x] Node firmware streams accelerometer (3,200 Hz) and microphone (16 kHz) frames over UART
+- [x] Node firmware streams accelerometer (800 Hz over I2C, 3,200 Hz in the SPI design) and microphone (16 kHz) frames over UART
 - [x] Host tools: capture, simulator, frame loader, and MIMII and MAFAULDA dataset loaders
 - [x] Features and models in Python: HDC and a Mahalanobis baseline, evaluated on public datasets
 - [x] Features and models ported to C++ for the node, matching the Python (HDC binary bit for bit)
@@ -28,11 +30,11 @@ The timeline is simulated: a 25 Hz motor whose 1x shaft vibration becomes 4 time
 - [x] Binary HDC learning and scoring in Verilog on an iCE40 UP5K FPGA (UPduino), with every score checked against the ESP32
 - [x] HDC compared with Mahalanobis on accuracy, compute cost and memory errors ([why HDC](#why-hdc-and-not-mahalanobis))
 - [ ] Recordings and false alarms per hour on the real rig
-- [ ] Wi-Fi alerts to a gateway (LoRa as a stretch goal)
-- [ ] Magnet-mounted carrier
+- [ ] LoRa alerts
+- [ ] Casing and magnetic mount
 - [ ] Fixed-point golden model for the RTL
 - [ ] Feature extraction in Verilog
-- [ ] SKY130 version
+- [ ] Custom silicon (ASIC)
 
 ## How the HDC detector works
 
@@ -131,7 +133,8 @@ the upstream hardware; this branch's I2C configuration takes precedence.
 | `firmware/node/` | PlatformIO project for the node: sampling and UART framing. Pins are in `include/pins.h`. |
 | `host/` | Python package `mhm` (uv, Python 3.12): capture tool, simulator, features, models, dataset loaders |
 | `host/scripts/` | Dataset download scripts, `evaluate.py`, `robustness.py` (splits and memory errors), `benchmark_models.py`, and `make_figures.py` for the README figures |
-| `rtl/` | Verilog, starting in Week 4 |
+| `rtl/` | Verilog: the binary HDC core and its SPI bridge to the ESP32, for the iCE40 FPGA |
+| `site/` | The [project site](https://traelynbrasseaux.github.io/M.A.R.S.-Machine-Anomaly-Recognition-System/), deployed to GitHub Pages; see [site/README.md](site/README.md) |
 | `docs/` | [Node to host interface](docs/interface.md), [capture conventions](docs/capture-conventions.md), and [evaluation results](docs/evaluation-results.md); README figures in `docs/img/` |
 | `data/`, `logs/` | Captures, datasets, and logs (gitignored) |
 

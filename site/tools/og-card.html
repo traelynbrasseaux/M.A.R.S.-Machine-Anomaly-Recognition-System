@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<link rel="stylesheet" href="styles.css">
+<style>
+  html, body { margin: 0; width: 1200px; height: 630px; overflow: hidden; background: #fcfcfb; color-scheme: light; }
+  :root { --surface:#fcfcfb; --ink:#0b0b0b; --ink-2:#52514e; --muted:#6e6d68; --rule:#e1e0d9; --differ:#eb6834; }
+  .card { display: grid; grid-template-columns: 1fr 470px; gap: 64px; align-items: center; height: 630px; padding: 0 72px; box-sizing: border-box; }
+  .brand { display:flex; align-items:center; gap:12px; font: 600 22px/1 var(--sans); color: var(--ink); }
+  .brand svg { width: 26px; height: 26px; }
+  .brand .b1 { fill:#52514e } .brand .b0 { fill:#e1e0d9 } .brand .bd { fill:#eb6834 }
+  h1 { margin: 40px 0 0; font: 500 58px/1.04 var(--sans); letter-spacing: -0.03em; color: var(--ink); }
+  p.sub { margin: 26px 0 0; font: 400 22px/1.45 var(--sans); color: var(--ink-2); max-width: 30ch; }
+  p.foot { margin: 44px 0 0; font: 400 16px/1.4 var(--mono); color: var(--muted); }
+  .panel { background:#141413; border-radius: 14px; padding: 18px 18px 20px; }
+  .panel canvas { display:block; width: 434px; height: 434px; }
+  .read { display:flex; justify-content:space-between; align-items:baseline; margin-top: 14px; font: 400 15px/1.3 var(--mono); color:#9a9891; }
+  .read b { font: 500 30px/1 var(--mono); color:#eb6834; letter-spacing:-0.03em; }
+  .read .k { color:#f0efec; display:flex; align-items:center; gap:8px; }
+  .read .k::before { content:""; width:10px; height:10px; background:#eb6834; border-radius:1px; }
+</style></head>
+<body>
+<div class="card">
+  <div>
+    <div class="brand">
+      <svg viewBox="0 0 16 16"><rect class="b1" x="0.5" y="0.5" width="3" height="3" rx="0.6"/><rect class="b0" x="4.5" y="0.5" width="3" height="3" rx="0.6"/><rect class="b1" x="8.5" y="0.5" width="3" height="3" rx="0.6"/><rect class="b1" x="12.5" y="0.5" width="3" height="3" rx="0.6"/><rect class="b0" x="0.5" y="4.5" width="3" height="3" rx="0.6"/><rect class="b1" x="4.5" y="4.5" width="3" height="3" rx="0.6"/><rect class="b0" x="8.5" y="4.5" width="3" height="3" rx="0.6"/><rect class="b1" x="12.5" y="4.5" width="3" height="3" rx="0.6"/><rect class="b1" x="0.5" y="8.5" width="3" height="3" rx="0.6"/><rect class="b1" x="4.5" y="8.5" width="3" height="3" rx="0.6"/><rect class="b0" x="8.5" y="8.5" width="3" height="3" rx="0.6"/><rect class="b0" x="12.5" y="8.5" width="3" height="3" rx="0.6"/><rect class="b0" x="0.5" y="12.5" width="3" height="3" rx="0.6"/><rect class="bd" x="4.5" y="12.5" width="3" height="3" rx="0.6"/><rect class="b1" x="8.5" y="12.5" width="3" height="3" rx="0.6"/><rect class="b0" x="12.5" y="12.5" width="3" height="3" rx="0.6"/></svg>
+      M.A.R.S.
+    </div>
+    <h1>Machine Anomaly Recognition System</h1>
+    <p class="sub">Learns a machine’s normal vibration and sound, then flags faults with hyperdimensional computing on an ESP32 and an FPGA.</p>
+    <p class="foot">Team MARS · UL Lafayette · Nexus Technology Cup 2026</p>
+  </div>
+  <div class="panel">
+    <canvas width="868" height="868"></canvas>
+    <div class="read"><span class="k">Rotor unbalance</span><span><b id="pct"></b> of bits differ</span></div>
+  </div>
+</div>
+<script>
+fetch("assets/hdc-replay.json").then(r => r.json()).then(d => {
+  const unpack = b => { const s = atob(b), o = new Uint8Array(s.length * 8);
+    for (let i = 0; i < s.length; i++) for (let k = 0; k < 8; k++) o[i*8+k] = (s.charCodeAt(i) >> (7-k)) & 1; return o; };
+  const proto = unpack(d.prototype);
+  const w = d.windows.filter(x => x.kind === "unbalance")[4];
+  const bits = unpack(w.bits);
+  document.getElementById("pct").textContent = (100 * w.score).toFixed(1) + "%";
+  const c = document.querySelector("canvas"), ctx = c.getContext("2d"), p = c.width / 64;
+  for (let i = 0; i < 4096; i++) {
+    const r = (i / 64) | 0, col = i % 64;
+    ctx.fillStyle = bits[i] !== proto[i] ? "#eb6834" : bits[i] ? "#43423e" : "#1f1f1d";
+    const x0 = Math.round(col*p), y0 = Math.round(r*p);
+    ctx.fillRect(x0, y0, Math.round((col+1)*p) - x0 - 2, Math.round((r+1)*p) - y0 - 2);
+  }
+  document.body.dataset.done = "1";
+});
+</script>
+</body></html>

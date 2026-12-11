@@ -1,4 +1,4 @@
-"""Draw the README figures and their LinkedIn versions: system diagram and detection timeline."""
+"""Draw the README figures, phone versions for the project site, and LinkedIn versions."""
 
 import argparse
 import csv
@@ -28,8 +28,9 @@ from mhm.models.hdc import HdcScorer
 
 IMG_DIR = REPO_ROOT / "docs" / "img"
 SOCIAL_DIR = RESULTS_DIR / "social"
-REPO_URL = "github.com/traelynbrasseaux/\nM.A.R.S.-Machine-Anomaly-Recognition-System-"
+REPO_URL = "github.com/traelynbrasseaux/\nM.A.R.S.-Machine-Anomaly-Recognition-System"
 DPI = 200
+MOBILE_WIDTH = 5.4  # inches: 1,080 px, for the project site's phone layout (*-mobile.png)
 FPS = 30
 FAULT_S = 100.0
 END_S = 140.0
@@ -175,15 +176,17 @@ class TimelineChart:
         # The alert is a status: red triangle icon plus a label in ink, never color alone.
         y = float(tl.score[tl.t == tl.first_alert][0])
         label = f"Alert at {tl.first_alert:.1f} s"
+        # Label to the right of the alert, clear of the threshold line and its label.
+        label_y = max(y, thr + top * 0.07)
         self.alert: list[Artist] = [
             ax.plot(tl.first_alert, y, "^", color=theme.critical, markersize=10, zorder=5, **dot)[
                 0
             ],
             ax.text(
-                tl.first_alert - 3.5,
-                y,
+                tl.first_alert + 3.5,
+                label_y,
                 label,
-                ha="right",
+                ha="left",
                 va="center",
                 **text | {"color": theme.ink},
             ),
@@ -255,6 +258,26 @@ def plot_timeline_portrait(tl: Timeline, theme: Theme, path: Path) -> None:
     save(fig, path)
 
 
+def plot_timeline_mobile(tl: Timeline, theme: Theme, path: Path) -> None:
+    """Project site version for phones, 1080 x 1200: the portrait layout, no LinkedIn footer."""
+    fig = plt.figure(figsize=(MOBILE_WIDTH, 6.0), facecolor=theme.surface)
+    TimelineChart(fig.add_axes((0.12, 0.17, 0.83, 0.5)), tl, theme, 10.5).show_until(END_S)
+    title = "Rotor unbalance flagged\nwithin a second"
+    subtitle = (
+        "HDC anomaly score per second: the share\n"
+        "of a 4,096-bit pattern that differs from\n"
+        "the learned normal"
+    )
+    note = (
+        "Simulated 25 Hz motor replayed through the\n"
+        "node's C++ detector. Real-rig results to follow."
+    )
+    fig.text(0.06, 0.955, title, fontsize=19, weight="bold", color=theme.ink, va="top")
+    fig.text(0.06, 0.82, subtitle, fontsize=11.5, color=theme.ink_2, va="top", linespacing=1.3)
+    fig.text(0.06, 0.03, note, fontsize=10, color=theme.muted, va="bottom", linespacing=1.3)
+    save(fig, path)
+
+
 def animate_timeline(tl: Timeline, theme: Theme, path: Path) -> None:
     """MP4 of the portrait timeline: learning goes by fast, the fault plays slower, then a hold."""
     segments = ((0.0, tl.detect_start, 3.0), (tl.detect_start, FAULT_S, 3.0), (FAULT_S, END_S, 4.0))
@@ -286,16 +309,16 @@ class Stage:
 
 
 STAGES = (
-    Stage("On the machine", ("Magnet-mounted", "carrier on a motor,", "pump or fan")),
-    Stage("Sense", ("Accelerometer,", "3 axes at 3,200 Hz", "Microphone, 16 kHz")),
+    Stage("On the machine", ("Mounted on a", "motor, pump or fan")),
+    Stage("Sense", ("Accelerometer,", "3 axes at 800 Hz", "Microphone, 16 kHz")),
     Stage("Features", ("1,024-sample windows", "33 vibration and", "45 sound features")),
     Stage("HDC detector", ("Encode as 4,096 bits", "and compare with", "the learned normal"), True),
-    Stage("Alert", ("Wi-Fi to a gateway,", "with LoRa as a", "stretch goal")),
+    Stage("Alert", ("Blue LED goes solid,", "LoRa alerts next")),
 )
 ROADMAP = (
     ("NOW", "ESP32 firmware, C++"),
-    ("NEXT", "iCE40 FPGA, Verilog"),
-    ("LATER", "SKY130 custom chip"),
+    ("NOW", "iCE40 FPGA, Verilog"),
+    ("LATER", "Custom silicon (ASIC)"),
 )
 
 
@@ -362,7 +385,7 @@ def plot_system(theme: Theme, path: Path) -> None:
     cx0 = center - (len(ROADMAP) * cw + (len(ROADMAP) - 1) * cgap) / 2
     for i, (tag, what) in enumerate(ROADMAP):
         x = cx0 + i * (cw + cgap)
-        box(ax, theme, x, cy - ch / 2, cw, ch, i == 0)
+        box(ax, theme, x, cy - ch / 2, cw, ch, tag == "NOW")
         ax.text(
             x + cw / 2,
             cy + 0.11,
@@ -400,7 +423,7 @@ def plot_social_preview(theme: Theme, path: Path) -> None:
         ax.text(x + pw / 2, py, name, fontsize=11, color=theme.ink, ha="center", va="center")
         if i < 3:
             arrow(ax, theme, x + pw + 0.05, x + pw + pgap - 0.05, py)
-    roadmap = "ESP32 today, FPGA next, SKY130 chip later"
+    roadmap = "ESP32 and iCE40 FPGA today, custom silicon later"
     ax.text(0.4, 0.35, roadmap, fontsize=9.5, color=theme.muted, va="center")
     ax.text(
         6.0,
@@ -878,6 +901,60 @@ def plot_rotor_gap(t: Tradeoffs, theme: Theme, path: Path) -> None:
     save(fig, path)
 
 
+def plot_rotor_gap_mobile(t: Tradeoffs, theme: Theme, path: Path) -> None:
+    """Project site version for phones, 1080 x 1640: each row's label above its dots."""
+    aucs = t.splits[ROTOR]
+    fig = plt.figure(figsize=(MOBILE_WIDTH, 8.2), facecolor=theme.surface)
+    ax = fig.add_axes((0.06, 0.12, 0.74, 0.55))
+    plain_axes(ax, theme, 10.5, "x")
+    rows = len(SPLIT_ROWS)
+    lo = np.floor(min(aucs[m].min() for m, *_ in SPLIT_ROWS) * 20) / 20
+    ax.set_xlim(lo, 1.0)
+    ax.set_xticks(np.arange(lo, 1.0001, 0.05))
+    ax.set_ylim(-0.3, rows - 0.3)
+    ax.set_yticks([])
+    ax.set_xlabel("AUC on one split", fontsize=10.5, color=theme.ink_2)
+    trans = ax.get_yaxis_transform()
+    ax.text(1.04, 1.0, "Mean", transform=ax.transAxes, fontsize=10, color=theme.muted, va="bottom")
+    for row, (model, name, note, slot, hollow) in enumerate(SPLIT_ROWS):
+        y = rows - 1 - row
+        values = aucs[model]
+        ax.plot(
+            values,
+            y + jitter(len(values), 0.24),
+            "o",
+            markersize=7,
+            clip_on=False,
+            zorder=3,
+            **dot_style(theme, getattr(theme, slot), hollow),
+        )
+        mean = float(values.mean())
+        ax.plot([mean, mean], [y - 0.22, y + 0.22], color=theme.ink, linewidth=1.6, zorder=4)
+        ax.text(
+            1.04, y, f"{mean:.3f}", transform=trans, fontsize=11.5, color=theme.ink, va="center"
+        )
+        ax.text(0, y + 0.5, name, transform=trans, fontsize=11.5, color=theme.ink, va="bottom")
+        ax.text(0, y + 0.46, note, transform=trans, fontsize=9.5, color=theme.muted, va="top")
+
+    closed = gap_closed(aucs)
+    if closed >= 1:
+        title = "A prototype per shaft speed\nbrings HDC level with\nMahalanobis on rotors"
+    else:
+        title = f"A prototype per shaft speed\ncloses {closed:.0%} of HDC's gap\non rotor imbalance"
+    subtitle = (
+        f"MAFAULDA rotor imbalance: one dot per train\nand test split ({len(aucs['mahalanobis'])}"
+        " in all), with a black tick at the\nmean. Without its feature correlations,\nMahalanobis"
+        " falls to HDC's level, so the gap\ncomes from the correlations."
+    )
+    note = (
+        "From robustness.py splits mafaulda, Python\nmodels. Details in docs/evaluation-results.md."
+    )
+    fig.text(0.06, 0.97, title, fontsize=17, weight="bold", color=theme.ink, va="top")
+    fig.text(0.06, 0.855, subtitle, fontsize=11, color=theme.ink_2, va="top", linespacing=1.3)
+    fig.text(0.06, 0.015, note, fontsize=9.5, color=theme.muted, va="bottom", linespacing=1.3)
+    save(fig, path)
+
+
 def spread_labels(ys: list[float], gap: float) -> list[float]:
     """Nudge label positions apart, in their order, until neighbors are at least gap apart."""
     order = np.argsort(ys)
@@ -957,6 +1034,30 @@ def plot_bit_errors(t: Tradeoffs, theme: Theme, path: Path) -> None:
     fig.text(0.03, 0.96, title, fontsize=15, weight="bold", color=theme.ink, va="top")
     fig.text(0.03, 0.885, subtitle, fontsize=10.5, color=theme.ink_2, va="top", linespacing=1.35)
     fig.text(0.03, 0.02, note, fontsize=8.5, color=theme.muted, va="bottom", linespacing=1.3)
+    save(fig, path)
+
+
+def plot_bit_errors_mobile(t: Tradeoffs, theme: Theme, path: Path) -> None:
+    """Project site version for phones, 1080 x 1760: the two panels stacked, fewer rate ticks."""
+    fig = plt.figure(figsize=(MOBILE_WIDTH, 8.8), facecolor=theme.surface)
+    panels = (
+        (PUMP, "Pump faults, audio (MIMII)"),
+        (ROTOR, "Rotor imbalance, vibration (MAFAULDA)"),
+    )
+    for i, (stem, name) in enumerate(panels):
+        ax = fig.add_axes((0.14, 0.47 - i * 0.345, 0.6, 0.215))
+        draw_bit_errors(ax, t.bit_errors[stem], theme, 10.5, RATE_TICKS[1::2])
+        ax.text(0, 1.1, name, transform=ax.transAxes, fontsize=12, weight="bold", color=theme.ink)
+        ax.set_ylabel("AUC", fontsize=10.5, color=theme.ink_2)
+    title = "HDC keeps separating faults\nas its memory fails;\nMahalanobis does not"
+    subtitle = (
+        "Share of stored bits flipped after learning,\nagainst AUC: median line, band from worst\n"
+        "to best of 12 random corruptions per rate.\nHDC stores about 4 times more bits."
+    )
+    note = "From robustness.py bit-errors. Details in\ndocs/evaluation-results.md."
+    fig.text(0.06, 0.97, title, fontsize=17, weight="bold", color=theme.ink, va="top")
+    fig.text(0.06, 0.855, subtitle, fontsize=11, color=theme.ink_2, va="top", linespacing=1.3)
+    fig.text(0.06, 0.015, note, fontsize=9.5, color=theme.muted, va="bottom", linespacing=1.3)
     save(fig, path)
 
 
@@ -1124,6 +1225,7 @@ def main() -> None:
         tl = detection_timeline()
         for theme, suffix in THEMES:
             plot_timeline_wide(tl, theme, IMG_DIR / f"detection-timeline{suffix}.png")
+            plot_timeline_mobile(tl, theme, IMG_DIR / f"detection-timeline-mobile{suffix}.png")
         plot_timeline_portrait(tl, LIGHT, SOCIAL_DIR / "detection-timeline-portrait.png")
         if args.no_video:
             pass
@@ -1152,7 +1254,9 @@ def main() -> None:
         else:
             for theme, suffix in THEMES:
                 plot_rotor_gap(tradeoffs, theme, IMG_DIR / f"rotor-gap{suffix}.png")
+                plot_rotor_gap_mobile(tradeoffs, theme, IMG_DIR / f"rotor-gap-mobile{suffix}.png")
                 plot_bit_errors(tradeoffs, theme, IMG_DIR / f"bit-errors{suffix}.png")
+                plot_bit_errors_mobile(tradeoffs, theme, IMG_DIR / f"bit-errors-mobile{suffix}.png")
                 plot_poster(tradeoffs, theme, IMG_DIR / f"why-hdc-poster{suffix}.png")
     print(f"README figures in {IMG_DIR}, LinkedIn and social preview files in {SOCIAL_DIR}")
 

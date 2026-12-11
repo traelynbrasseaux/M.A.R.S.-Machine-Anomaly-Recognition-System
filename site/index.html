@@ -1,0 +1,451 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>M.A.R.S. · Machine Anomaly Recognition System</title>
+  <meta name="description" content="M.A.R.S. learns a machine’s normal vibration and sound in about 90 seconds, then flags faults with hyperdimensional computing on an ESP32 and a small FPGA.">
+  <link rel="canonical" href="https://traelynbrasseaux.github.io/M.A.R.S.-Machine-Anomaly-Recognition-System/">
+
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="M.A.R.S. · Machine Anomaly Recognition System">
+  <meta property="og:description" content="Learns a machine’s normal vibration and sound, then flags faults with hyperdimensional computing on an ESP32 and an FPGA. Team MARS, UL Lafayette, Nexus Technology Cup 2026.">
+  <meta property="og:url" content="https://traelynbrasseaux.github.io/M.A.R.S.-Machine-Anomaly-Recognition-System/">
+  <meta property="og:image" content="https://traelynbrasseaux.github.io/M.A.R.S.-Machine-Anomaly-Recognition-System/assets/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+
+  <meta name="theme-color" content="#fcfcfb" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#1a1a19" media="(prefers-color-scheme: dark)">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="assets/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+
+  <link rel="preload" href="fonts/ibm-plex-sans-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/ibm-plex-sans-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/ibm-plex-mono-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/hdc-replay.json" as="fetch" type="application/json" crossorigin>
+  <link rel="stylesheet" href="styles.css">
+  <script src="main.js" defer></script>
+</head>
+<body id="top">
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <div class="wrap bar">
+      <a class="brand" href="#top">
+        <svg class="mark" viewBox="0 0 16 16" aria-hidden="true">
+          <rect class="b1" x="0.5" y="0.5" width="3" height="3" rx="0.6"/><rect class="b0" x="4.5" y="0.5" width="3" height="3" rx="0.6"/><rect class="b1" x="8.5" y="0.5" width="3" height="3" rx="0.6"/><rect class="b1" x="12.5" y="0.5" width="3" height="3" rx="0.6"/>
+          <rect class="b0" x="0.5" y="4.5" width="3" height="3" rx="0.6"/><rect class="b1" x="4.5" y="4.5" width="3" height="3" rx="0.6"/><rect class="b0" x="8.5" y="4.5" width="3" height="3" rx="0.6"/><rect class="b1" x="12.5" y="4.5" width="3" height="3" rx="0.6"/>
+          <rect class="b1" x="0.5" y="8.5" width="3" height="3" rx="0.6"/><rect class="b1" x="4.5" y="8.5" width="3" height="3" rx="0.6"/><rect class="b0" x="8.5" y="8.5" width="3" height="3" rx="0.6"/><rect class="b0" x="12.5" y="8.5" width="3" height="3" rx="0.6"/>
+          <rect class="b0" x="0.5" y="12.5" width="3" height="3" rx="0.6"/><rect class="bd" x="4.5" y="12.5" width="3" height="3" rx="0.6"/><rect class="b1" x="8.5" y="12.5" width="3" height="3" rx="0.6"/><rect class="b0" x="12.5" y="12.5" width="3" height="3" rx="0.6"/>
+        </svg>
+        <span>M.A.R.S.</span>
+      </a>
+      <nav class="nav" aria-label="Sections">
+        <ul>
+          <li><a href="#how">How it works</a></li>
+          <li><a href="#why">Why HDC</a></li>
+          <li><a href="#evidence">Evidence</a></li>
+          <li><a href="#hardware">Hardware</a></li>
+          <li><a href="#team">Team</a></li>
+        </ul>
+      </nav>
+      <a class="btn btn-quiet" href="https://github.com/traelynbrasseaux/M.A.R.S.-Machine-Anomaly-Recognition-System">GitHub</a>
+    </div>
+  </header>
+
+  <main id="main">
+
+    <!-- Hero -->
+    <section class="hero">
+      <div class="wrap hero-grid">
+        <div class="hero-copy">
+          <p class="kicker">Nexus Technology Cup 2026 · UL Lafayette</p>
+          <h1>
+            <span>Machine Anomaly</span>
+            <span>Recognition System</span>
+            <span class="abbr">(M.A.R.S.)</span>
+          </h1>
+          <p class="lead">A sensor node that learns a machine’s normal vibration and sound in about 90&nbsp;seconds, then flags faults with hyperdimensional computing, on an ESP32 and a small FPGA. It never needs an example of a fault.</p>
+          <div class="actions">
+            <a class="btn" href="#how">How it works
+              <svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h9.5M9 4.5 12.5 8 9 11.5"/></svg>
+            </a>
+            <a class="text-link" href="https://github.com/traelynbrasseaux/M.A.R.S.-Machine-Anomaly-Recognition-System">Source on GitHub
+              <svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 11 11 5M6 5h5v5"/></svg>
+            </a>
+          </div>
+          <p class="when"><span class="when-dot" aria-hidden="true"></span>Live demo at the finals · Tuesday, December&nbsp;15</p>
+        </div>
+
+        <!-- Real bit patterns from host/scripts/export_site_data.py, drawn by main.js -->
+        <figure class="monitor" data-monitor>
+          <div class="monitor-panel">
+            <div class="monitor-head">
+              <span>HDC pattern<span class="wide-only"> · 4,096&nbsp;bits</span></span>
+              <span class="monitor-pos"><span data-pos>Learned normal</span>
+                <button class="monitor-btn" type="button" data-toggle hidden>Pause</button>
+              </span>
+            </div>
+            <canvas class="monitor-bits" role="img" aria-label="A 64 by 64 grid of the 4,096 bits in one HDC pattern. Bits that differ from the learned normal are orange: about 5 percent for normal running and about 15 percent for rotor unbalance."></canvas>
+            <div class="monitor-read">
+              <p class="monitor-kind"><span class="kind-dot" aria-hidden="true"></span><span data-kind>Learned normal</span></p>
+              <p class="monitor-score"><span class="score-num" data-pct>0.0</span><span class="score-unit">%</span>
+                <span class="score-label">of bits differ from<br>the learned normal</span></p>
+              <svg class="monitor-spark" data-spark viewBox="0 0 360 40" preserveAspectRatio="none" aria-hidden="true"></svg>
+            </div>
+          </div>
+          <figcaption>Real patterns from the HDC model in this repo, learning a simulated 25&nbsp;Hz motor, then scoring new windows of normal running and rotor unbalance, one every 0.64&nbsp;s. <span class="differ-key">Orange</span> bits differ from the learned normal.</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <!-- 01 How it works -->
+    <section class="section" id="how" aria-labelledby="how-title">
+      <div class="wrap">
+        <header class="section-head">
+          <p class="kicker"><span class="idx">01</span>How it works</p>
+          <h2 id="how-title">From vibration and sound to one 4,096-bit pattern.</h2>
+          <p class="intro">An accelerometer and a microphone feed the node. Each window of samples becomes a set of features, the features become one pattern of 4,096 bits, and that pattern is compared with the one learned from normal running.</p>
+        </header>
+
+        <ol class="chain">
+          <li class="chain-step">
+            <h3>Mount</h3>
+            <p>On a motor, pump or fan</p>
+            <p class="runs">On the machine</p>
+          </li>
+          <li class="chain-step">
+            <h3>Sense</h3>
+            <p>Accelerometer, 3&nbsp;axes, 800&nbsp;Hz</p>
+            <p>Microphone, 16&nbsp;kHz</p>
+            <p class="runs">ESP32</p>
+          </li>
+          <li class="chain-step">
+            <h3>Extract</h3>
+            <p>1,024-sample windows</p>
+            <p>33 vibration, 45 sound features</p>
+            <p class="runs">ESP32</p>
+          </li>
+          <li class="chain-step is-key">
+            <h3>Encode and compare</h3>
+            <p>One 4,096-bit HDC pattern</p>
+            <p>Count the bits that differ from normal</p>
+            <p class="runs">iCE40 FPGA, checked by the ESP32</p>
+          </li>
+          <li class="chain-step">
+            <h3>Alert</h3>
+            <p>Blue LED goes solid</p>
+            <p>LoRa alerts next</p>
+            <p class="runs">ESP32</p>
+          </li>
+        </ol>
+
+        <div class="split">
+          <div class="split-text">
+            <h3>Hyperdimensional computing</h3>
+            <p>HDC rounds each feature to one of 16 levels, binds it to the feature’s own random pattern with XOR, and takes a majority vote over all of them. What comes out is a single 4,096-bit pattern for the window.</p>
+            <p>While learning, M.A.R.S. votes the patterns of normal running into one prototype. While monitoring, it counts how many bits of each new pattern differ from it. Only XOR, counting and comparing, which map directly onto logic gates.</p>
+            <p class="note">The C++ on the node matches the Python reference model bit for bit.</p>
+          </div>
+          <figure class="figure split-figure">
+            <a class="fig-link" href="img/hdc-explainer.png">
+              <picture>
+                <source media="(prefers-color-scheme: dark)" srcset="img/hdc-explainer-dark.png">
+                <img src="img/hdc-explainer.png" width="1600" height="2000" loading="lazy" decoding="async"
+                     alt="Four steps with real bit patterns. Quantize: a feature is rounded to one of 16 levels, level 6 for a normal window and 15 for an unbalanced one. Bind: the feature's random ID pattern is XORed with its level's pattern. Bundle: a majority vote over all 33 bound patterns gives the window's pattern. Compare: 5.2 percent of bits differ from the learned normal for a normal window, 15.4 percent for an unbalanced one.">
+              </picture>
+            </a>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <!-- 02 Why HDC. Numbers: docs/evaluation-results.md, 2026-12-10 entry. -->
+    <section class="section" id="why" aria-labelledby="why-title">
+      <div class="wrap">
+        <header class="section-head">
+          <p class="kicker"><span class="idx">02</span>Why HDC</p>
+          <h2 id="why-title">Built for where the detector goes next.</h2>
+          <p class="intro">On a processor, the classical Mahalanobis baseline is the faster model, and the more accurate one on variable-speed rotors. HDC earns its place off the processor: in a small FPGA today, and later a custom chip.</p>
+        </header>
+
+        <div class="finding finding-side">
+          <div class="finding-text">
+            <p class="finding-idx">Hardware</p>
+            <h3>No multipliers, so it fits a small FPGA.</h3>
+            <div class="finding-body">
+            <p>HDC learns by counting votes and scores with XOR and bit counts. On the UPduino’s iCE40 UP5K, the HDC core and its SPI link to the ESP32 take 39% of the logic and none of the eight multiplier blocks, and every score matched the ESP32’s own.</p>
+            <p class="note">Mahalanobis would need multipliers, plus a 45&nbsp;×&nbsp;45 matrix inverse in fixed-point logic to learn on the device. That is a harder design, and nobody has built it.</p>
+            </div>
+          </div>
+          <figure class="meter" aria-labelledby="meter-title">
+            <figcaption class="meter-head">
+              <span id="meter-title">UPduino 3.1 · Lattice iCE40 UP5K</span>
+              <span>HDC core + SPI bridge</span>
+            </figcaption>
+            <dl class="meter-rows">
+              <div class="meter-row is-key">
+                <dt>Multiplier blocks</dt>
+                <dd class="cells" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></dd>
+                <dd class="meter-val"><b>0</b> of 8</dd>
+              </div>
+              <div class="meter-row">
+                <dt>Logic cells</dt>
+                <dd class="meter-bar" aria-hidden="true"><span style="--fill: 38.66%"></span></dd>
+                <dd class="meter-val"><b>2,041</b> of 5,280</dd>
+              </div>
+              <div class="meter-row">
+                <dt>SPRAM blocks</dt>
+                <dd class="cells" aria-hidden="true"><i class="on"></i><i class="on"></i><i></i><i></i></dd>
+                <dd class="meter-val"><b>2</b> of 4</dd>
+              </div>
+              <div class="meter-row">
+                <dt>Block RAM</dt>
+                <dd class="cells cells-fine" aria-hidden="true"><i class="on"></i><i class="on"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></dd>
+                <dd class="meter-val"><b>2</b> of 30</dd>
+              </div>
+              <div class="meter-row">
+                <dt>Timing</dt>
+                <dd class="meter-text">Meets the 24&nbsp;MHz clock, 29.1&nbsp;MHz maximum</dd>
+              </div>
+              <div class="meter-row">
+                <dt>Scores checked</dt>
+                <dd class="meter-text"><b>2,000</b> of 2,000 matched the ESP32</dd>
+              </div>
+            </dl>
+          </figure>
+        </div>
+
+        <div class="finding finding-stack">
+          <div class="finding-text">
+            <div>
+              <p class="finding-idx">Memory errors</p>
+              <h3>It fails safe when its memory fails.</h3>
+            </div>
+            <div class="finding-body">
+            <p>Flip random bits in each trained model’s memory. One flipped exponent bit in one of Mahalanobis’s 2,025 matrix entries can swamp every score. HDC spreads each feature across 4,096 bits, so one bad bit moves a score by 1/4,096.</p>
+            <p>At the threshold set before the corruption, HDC keeps catching faults and adds false alarms. Mahalanobis starts missing faults.</p>
+            <p class="note">This matters for low-voltage memory in a future chip, not for the ESP32 at normal voltage.</p>
+            </div>
+          </div>
+          <figure class="figure finding-figure">
+            <picture>
+              <source media="(max-width: 40rem) and (prefers-color-scheme: dark)" srcset="img/bit-errors-mobile-dark.png" width="1080" height="1760">
+              <source media="(max-width: 40rem)" srcset="img/bit-errors-mobile.png" width="1080" height="1760">
+              <source media="(prefers-color-scheme: dark)" srcset="img/bit-errors-dark.png" width="2000" height="1040">
+              <img src="img/bit-errors.png" width="2000" height="1040" loading="lazy" decoding="async"
+                     alt="AUC against the share of stored bits flipped, from 1 in a million to 1 in 10, for pump audio and rotor vibration. On pump audio, Mahalanobis falls from 0.99 to a median of 0.53 at 1 bit in 10,000, while HDC stays at 1.000 up to 1 bit in 100 and 0.92 at 1 in 10. On rotor vibration, Mahalanobis falls from 0.97 to 0.78 at 1 in 10,000 and 0.5 from 1 in 300 on, while HDC holds about 0.91 to 1 in 100 and drops to 0.62 at 1 in 10.">
+              </picture>
+          </figure>
+        </div>
+
+        <div class="finding finding-stack">
+          <div class="finding-text">
+            <div>
+              <p class="finding-idx">Accuracy</p>
+              <h3>It leads on pumps, and the rotor gap has a fix.</h3>
+            </div>
+            <div class="finding-body">
+            <p>Over 20 train and test splits, HDC leads on pump audio (mean AUC 1.000 against 0.989) and trails on rotor imbalance (0.917 against 0.976).</p>
+            <p>The gap comes from feature correlations, which HDC does not model, on rotor recordings that span shaft speeds of 12 to 61&nbsp;Hz. Learning one prototype per speed closes 87% of it, at the cost of more false alarms: 20% of normal recordings, against 14%.</p>
+            </div>
+          </div>
+          <figure class="figure finding-figure">
+            <picture>
+              <source media="(max-width: 40rem) and (prefers-color-scheme: dark)" srcset="img/rotor-gap-mobile-dark.png" width="1080" height="1640">
+              <source media="(max-width: 40rem)" srcset="img/rotor-gap-mobile.png" width="1080" height="1640">
+              <source media="(prefers-color-scheme: dark)" srcset="img/rotor-gap-dark.png" width="2000" height="1000">
+              <img src="img/rotor-gap.png" width="2000" height="1000" loading="lazy" decoding="async"
+                     alt="Dot plot of AUC on 20 train and test splits of MAFAULDA rotor imbalance. Mahalanobis averages 0.976. Mahalanobis without feature correlations averages 0.927, and HDC binary with one prototype 0.917. HDC binary with one prototype per recording, which is one per shaft speed, averages 0.968.">
+              </picture>
+          </figure>
+        </div>
+
+        <aside class="tradeoff">
+          <p class="tradeoff-label">The trade-off</p>
+          <p>On a processor, HDC is the slower model: 71&nbsp;µs per audio window on a PC, against 0.55&nbsp;µs for Mahalanobis. A window arrives every 32&nbsp;ms, so either keeps up easily. Speed is not the argument for HDC.</p>
+          <p class="tradeoff-links">
+            <a href="img/why-hdc-poster.png">The case on one slide</a>
+            <a href="https://github.com/traelynbrasseaux/M.A.R.S.-Machine-Anomaly-Recognition-System/blob/main/docs/evaluation-results.md#2026-12-10-hdc-against-mahalanobis-on-accuracy-compute-cost-and-memory-errors">Every number and caveat</a>
+          </p>
+        </aside>
+      </div>
+    </section>
+
+    <!-- 03 Evidence. Numbers: docs/evaluation-results.md and rtl/spi-hdc/README.md. -->
+    <section class="section" id="evidence" aria-labelledby="evidence-title">
+      <div class="wrap">
+        <header class="section-head">
+          <p class="kicker"><span class="idx">03</span>Evidence</p>
+          <h2 id="evidence-title">It catches faults it was never shown.</h2>
+          <p class="intro">Every model learned from normal data only. These checks come from public datasets, a simulated motor and the two connected boards.</p>
+        </header>
+
+        <div class="ledger-wrap">
+          <table class="ledger">
+            <thead>
+              <tr><th scope="col">Check</th><th scope="col">Result</th><th scope="col">Measured on</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">Faulty pump recordings flagged</th>
+                <td class="result">100 of 100</td>
+                <td>MIMII pump audio, a public factory dataset. 7 of 75 normal clips were flagged too.</td>
+              </tr>
+              <tr>
+                <th scope="row">FPGA scores matching the ESP32</th>
+                <td class="result">2,000 of 2,000</td>
+                <td>Final run with both boards connected</td>
+              </tr>
+              <tr>
+                <th scope="row">Fault to first alert</th>
+                <td class="result">0.5&nbsp;s</td>
+                <td>Simulated 25&nbsp;Hz motor, replayed through the node’s C++ detector (chart below)</td>
+              </tr>
+              <tr>
+                <th scope="row">Node C++ against the Python model</th>
+                <td class="result">Bit for bit</td>
+                <td>HDC binary scores, checked by the test suite</td>
+              </tr>
+              <tr>
+                <th scope="row">Time to learn a machine</th>
+                <td class="result">About 90&nbsp;s</td>
+                <td>60&nbsp;s of learning, then about 30&nbsp;s of calibration</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <figure class="figure">
+          <picture>
+              <source media="(max-width: 40rem) and (prefers-color-scheme: dark)" srcset="img/detection-timeline-mobile-dark.png" width="1080" height="1200">
+              <source media="(max-width: 40rem)" srcset="img/detection-timeline-mobile.png" width="1080" height="1200">
+              <source media="(prefers-color-scheme: dark)" srcset="img/detection-timeline-dark.png" width="2000" height="960">
+              <img src="img/detection-timeline.png" width="2000" height="960" loading="lazy" decoding="async"
+                   alt="HDC anomaly score over 140 seconds. After about a minute of learning, the score sits near 5 percent, under a 7.6 percent alert threshold, with no false alarms. Unbalance starts at 100 seconds, the score jumps to about 15 percent, and the first alert comes at 100.5 seconds.">
+            </picture>
+        </figure>
+
+        <p class="more"><a href="https://github.com/traelynbrasseaux/M.A.R.S.-Machine-Anomaly-Recognition-System/blob/main/docs/evaluation-results.md">Full results, method and caveats</a></p>
+      </div>
+    </section>
+
+    <!-- 04 Hardware -->
+    <section class="section" id="hardware" aria-labelledby="hardware-title">
+      <div class="wrap">
+        <header class="section-head">
+          <p class="kicker"><span class="idx">04</span>Hardware</p>
+          <h2 id="hardware-title">From firmware to silicon.</h2>
+          <p class="intro">The detector moves down the stack one step at a time, and each step is checked against the one before it.</p>
+        </header>
+
+        <ol class="stages">
+          <li class="stage is-now">
+            <p class="state">Running</p>
+            <h3>ESP32 firmware</h3>
+            <p>Sampling, feature extraction and detection in C++. Press BOOT and it starts learning; the blue LED blinks while it runs and stays solid on an alert.</p>
+          </li>
+          <li class="stage is-now">
+            <p class="state">Running</p>
+            <h3>iCE40 FPGA</h3>
+            <p>Binary HDC learning and scoring in Verilog on a UPduino 3.1, fed quantized features over SPI. The ESP32 checks every score against its own.</p>
+          </li>
+          <li class="stage">
+            <p class="state">Later</p>
+            <h3>Custom silicon</h3>
+            <p>The same XOR-and-count datapath as an ASIC, where HDC’s tolerance of memory errors starts to matter.</p>
+          </li>
+        </ol>
+
+        <!-- PHOTOS: add a <div class="photos"> here with one
+             <img src="assets/photos/NAME.jpg" width="..." height="..." loading="lazy" alt="..."> per photo. -->
+
+        <dl class="specs">
+          <div><dt>Accelerometer</dt><dd>ADXL345, 3 axes, 800&nbsp;Hz over I²C (3,200&nbsp;Hz in the SPI design)</dd></div>
+          <div><dt>Microphone</dt><dd>INMP441, 16&nbsp;kHz over I²S</dd></div>
+          <div><dt>Microcontroller</dt><dd>ESP32 (ESP-WROOM-32)</dd></div>
+          <div><dt>FPGA</dt><dd>Lattice iCE40 UP5K on a UPduino 3.1</dd></div>
+          <div><dt>Model</dt><dd>Binary HDC, 4,096 bits, 16 levels per feature, with a Mahalanobis baseline alongside</dd></div>
+          <div><dt>Learning</dt><dd>60&nbsp;s of learning and about 30&nbsp;s of calibration, from normal running only</dd></div>
+          <div><dt>Output</dt><dd>Blue LED, solid on an alert; per-second scores over USB</dd></div>
+        </dl>
+      </div>
+    </section>
+
+    <!-- 05 Status -->
+    <section class="section" id="status" aria-labelledby="status-title">
+      <div class="wrap">
+        <header class="section-head">
+          <p class="kicker"><span class="idx">05</span>Status</p>
+          <h2 id="status-title">Where it stands.</h2>
+        </header>
+
+        <div class="status">
+          <div class="status-col is-done">
+            <h3>Done</h3>
+            <ul>
+              <li>Streams vibration (800&nbsp;Hz) and sound (16&nbsp;kHz) from the node</li>
+              <li>Learns normal and detects faults on the ESP32, no laptop needed</li>
+              <li>Binary HDC on the iCE40 FPGA, every score checked against the ESP32</li>
+              <li>HDC compared with Mahalanobis on accuracy, compute cost and memory errors</li>
+            </ul>
+          </div>
+          <div class="status-col is-next">
+            <h3>Next</h3>
+            <ul>
+              <li>LoRa alerts</li>
+              <li>Casing and magnetic mount</li>
+            </ul>
+          </div>
+          <div class="status-col is-later">
+            <h3>Later</h3>
+            <ul>
+              <li>Custom silicon (ASIC)</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 06 Demo, 07 Team -->
+    <section class="section" id="team" aria-labelledby="team-title">
+      <div class="wrap closing">
+        <div class="demo">
+          <p class="kicker"><span class="idx">06</span>Live demo</p>
+          <h2>See it live on December&nbsp;15.</h2>
+          <p>At the Nexus Technology Cup finals, M.A.R.S. listens to a fountain pump recirculating water through a clear tote. It learns the pump at normal flow; then we turn the flow down and watch the light.</p>
+          <!-- PHOTO: the sump demo, M.A.R.S. on the brace -->
+        </div>
+        <div class="team">
+          <p class="kicker"><span class="idx">07</span>Team</p>
+          <h2 id="team-title">Team MARS</h2>
+          <p class="team-school">University of Louisiana at Lafayette, college track</p>
+          <ul class="people">
+            <li><h3>Traelyn Brasseaux</h3><p>Detection model: features, HDC and evaluation</p></li>
+            <li><h3>Martin Cook</h3><p>Hardware: sensor node and FPGA</p></li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <div class="footer-row">
+        <p class="footer-name">M.A.R.S. <span>Machine Anomaly Recognition System</span></p>
+        <ul class="footer-links">
+          <li><a href="https://github.com/traelynbrasseaux/M.A.R.S.-Machine-Anomaly-Recognition-System">Source code</a></li>
+          <li><a href="https://github.com/traelynbrasseaux/M.A.R.S.-Machine-Anomaly-Recognition-System/blob/main/docs/evaluation-results.md">Evaluation results</a></li>
+          <li><a href="https://github.com/traelynbrasseaux/M.A.R.S.-Machine-Anomaly-Recognition-System/blob/main/docs/interface.md">Node interface</a></li>
+          <li><a href="https://github.com/traelynbrasseaux/M.A.R.S.-Machine-Anomaly-Recognition-System/blob/main/rtl/spi-hdc/README.md">FPGA backend</a></li>
+        </ul>
+      </div>
+      <p class="fine">Team MARS · University of Louisiana at Lafayette · Nexus Technology Cup 2026</p>
+    </div>
+  </footer>
+</body>
+</html>
