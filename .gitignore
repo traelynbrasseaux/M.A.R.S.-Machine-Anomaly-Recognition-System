@@ -36,3 +36,6 @@ Thumbs.db
 
 # Site build output (site/build.sh)
 _site/
+
+# docs
+nexus_docs/
