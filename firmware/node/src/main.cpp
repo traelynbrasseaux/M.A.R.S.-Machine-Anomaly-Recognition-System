@@ -112,13 +112,14 @@ void readCommands() {
 }
 
 void readButton(uint32_t nowMs) {
-  static bool wasDown = false;
+  static bool lastRaw = false;
+  static bool stable = false;
   static uint32_t changedMs = 0;
   const bool down = digitalRead(PIN_BUTTON) == LOW;
-  if (down == wasDown || nowMs - changedMs < kDebounceMs) return;
-  wasDown = down;
-  changedMs = nowMs;
-  if (down) mlCommand("learn");
+  if (down != lastRaw) { lastRaw = down; changedMs = nowMs; }
+  if (down == stable || nowMs - changedMs < kDebounceMs) return;
+  stable = down;
+  if (down) mlCommand("toggle");
 }
 
 void showStatus(uint32_t nowMs) {

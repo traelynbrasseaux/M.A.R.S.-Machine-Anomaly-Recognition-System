@@ -15,6 +15,12 @@ from mhm.capture.frame import MODELS, PHASES, SCORE, FrameParser, SequenceTracke
 
 BAUD = 460800
 TOKEN = re.compile(r"[a-z0-9-]+")
+# Mid-run failures only. Boot soak timeouts are expected when falling back to software.
+FAULT_MARKERS = (
+    "FPGA operation or score mismatch",
+    "fpga HDC disabled",
+    "run stopped",
+)
 INDEX_COLUMNS = [
     "file",
     "machine",
@@ -145,10 +151,18 @@ def record(
                     stats.frames[frame.stream] += 1
                     if frame.stream == StreamType.LOG:
                         text = frame.payload.decode("utf-8", errors="replace")
-                        print(f"\r[node] {text}".ljust(100))
+                        print(f"\r[node] {text}".ljust(100), flush=True)
+                        if any(marker in text for marker in FAULT_MARKERS):
+                            elapsed = time.monotonic() - start
+                            print(
+                                f"\n*** RUN FAULT at {elapsed:.1f}s: {text} ***\n",
+                                flush=True,
+                            )
                     elif frame.stream == StreamType.SCORE:
                         if line := stats.ml_change(frame.payload):
-                            print(f"\r{line}".ljust(100))
+                            print(f"\r{line}".ljust(100), flush=True)
+                            if " detect" in line or " ALERT " in line:
+                                print(f"\n*** {line} ***\n", flush=True)
                 now = time.monotonic()
                 if (dt := now - last_report) >= 1.0:
                     rates = {k: (stats.frames[k] - last_frames[k]) / dt for k in StreamType}
