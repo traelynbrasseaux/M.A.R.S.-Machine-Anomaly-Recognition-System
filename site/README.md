@@ -41,7 +41,7 @@ page through the server, not as a file, or the hero replay cannot load its data.
 | Numbers | `index.html`. When a number changes, keep its stated source accurate. |
 | Figures | Rebuild with `make_figures.py`. If a figure's width-to-height ratio changes, update the `width` and `height` on its `<img>`. |
 | Demo video | Re-encode a new cut with the commands below, and update the chapter times in `index.html` if they move. |
-| Team and contact | The Contact section in `index.html`. |
+| Team and contact | The Contact section in `index.html`. Headshots are in `site/assets/team/`, 240 px square JPEGs, shown at 80 px. |
 
 To re-encode the demo video and its poster (the frame at 1:10, "Anomaly: movement + audio"):
 
