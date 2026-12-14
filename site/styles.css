@@ -662,7 +662,9 @@ h3 { font-size: 1.1875rem; line-height: 1.3; letter-spacing: -0.01em; }
 .team-school { font: 400 0.8125rem/1.5 var(--mono); color: var(--muted); }
 
 .people { display: grid; margin: 1.25rem 0 0; padding: 0; list-style: none; }
-.people li { padding: 1.25rem 0; border-top: 1px solid var(--rule); }
+.people li { display: grid; grid-template-columns: 5rem minmax(0, 1fr); gap: 0 1.25rem; align-items: start; padding: 1.25rem 0; border-top: 1px solid var(--rule); }
+.headshot { width: 5rem; height: 5rem; border-radius: 6px; object-fit: cover; background: var(--rule); }
+@media (max-width: 30rem) { .people li { grid-template-columns: 4.25rem minmax(0, 1fr); gap: 0 1rem; } .headshot { width: 4.25rem; height: 4.25rem; } }
 .people li:last-child { border-bottom: 1px solid var(--rule); }
 .people h3 { font-size: 1.1875rem; }
 .people p { margin-top: 0.2rem; font-size: 0.9375rem; }
