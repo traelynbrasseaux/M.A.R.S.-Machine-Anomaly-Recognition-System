@@ -659,6 +659,10 @@ h3 { font-size: 1.1875rem; line-height: 1.3; letter-spacing: -0.01em; }
 .contact { display: grid; gap: 3.5rem 5rem; margin-top: clamp(2.5rem, 5vw, 3.5rem); }
 @media (min-width: 60rem) { .contact { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); align-items: start; } }
 
+/* One short heading: the intro goes under it, in line with the team column, not floating beside it */
+@media (min-width: 60rem) { .section-head-stack { grid-template-columns: minmax(0, 1fr); } }
+.section-head-stack .intro { max-width: 42rem; }
+
 .team-school { font: 400 0.8125rem/1.5 var(--mono); color: var(--muted); }
 
 .people { display: grid; margin: 1.25rem 0 0; padding: 0; list-style: none; }
