@@ -221,7 +221,7 @@ uv run mhm capture --port COM5 --machine fan1 --condition normal --speed 1500rpm
   --duration 300 --send "learn 60 30"
 ```
 
-The node learns for 60 s (30 s measuring each feature's range, 30 s building the HDC prototype and Mahalanobis statistics), calibrates its thresholds for 30 s, then detects. `[ml]` lines in the live output show each phase change and any alert, and the capture keeps the node's per-second scores alongside the raw data. The BOOT button starts the same sequence, and the LED blinks while learning and lights on an alert. All commands are in [interface.md](docs/interface.md#commands).
+The node learns for 60 s (30 s measuring each feature's range, 30 s building the HDC prototype and Mahalanobis statistics), calibrates its thresholds for 30 s, then detects. `[ml]` lines in the live output show each phase change and any alert, and the capture keeps the node's per-second scores alongside the raw data. The BOOT button starts the same sequence when idle and stops detection when active. The LED blinks while running and lights solid on an alert. All commands are in [interface.md](docs/interface.md#commands).
 
 Checking the C++ on the PC, no board needed:
 
@@ -275,6 +275,8 @@ pio run -e native        # build lib/ml for the PC, which the host tests use
 Windows and macOS may need the Silicon Labs CP210x driver before the board shows up as a serial port. Pins are in `include/pins.h`, and the wiring table is in [interface.md](docs/interface.md#pin-map). At boot the node reports each sensor in a log frame; if one fails its check (for example the ADXL345 ID read), the node says so and keeps streaming the other.
 
 ### UPduino-assisted runs
+
+**Current demo firmware bypasses FPGA offload and uses ESP32-only scoring.** The hardware path below describes the earlier integrated mode; its code and diagnostics remain available while the physical link is investigated.
 
 The integrated UPduino binary HDC backend is in [`rtl/spi-hdc`](rtl/spi-hdc/README.md). Power both boards by USB, keeping the tested jumper mapping (especially ESP32 D21 -> UPduino32). At boot, `fpga HDC ready` confirms hardware mode; `status` reports operations, scoring, retries, and failures. The firmware selects binary HDC for the ESP32 blue anomaly LED when the FPGA is available. Press BOOT or send `learn` for the usual 60-second learning plus roughly 30-second calibration cycle.
 
