@@ -505,11 +505,9 @@
 
           <!-- Each name is the entry number of the matching question in the "M.A.R.S. Interest Form"
                Google Form. Change a question there and its number changes: see site/README.md.
-               While that form requires sign-in, this opens it pre-filled in a new tab (viewform);
-               with sign-in off, it can post directly (formResponse), as the README describes. -->
-          <form class="interest" data-interest method="get" target="_blank"
-                action="https://docs.google.com/forms/d/e/1FAIpQLSfeVKqJWBhiJ4rJTmop3j1gUBQhpCq-m3V2x1kSMVUnFxeb9g/viewform">
-            <input type="hidden" name="usp" value="pp_url">
+               It posts directly (formResponse), which needs sign-in off on that form. -->
+          <form class="interest" data-interest method="post"
+                action="https://docs.google.com/forms/d/e/1FAIpQLSfeVKqJWBhiJ4rJTmop3j1gUBQhpCq-m3V2x1kSMVUnFxeb9g/formResponse">
             <h3>Hear more about M.A.R.S.</h3>
             <p class="form-lead">Leave your details and one of us will get back to you.</p>
             <div class="fields">
@@ -535,12 +533,10 @@
               </div>
             </div>
             <div class="form-foot">
-              <button class="btn" type="submit">Continue in Google Forms
-                <svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 11 11 5M6 5h5v5"/></svg>
-              </button>
+              <button class="btn" type="submit">Send</button>
               <p class="form-status" data-status role="status"></p>
             </div>
-            <p class="note">Your answers open in Google Forms in a new tab; press Submit there to send them. We use your details only to follow up about M.A.R.S.</p>
+            <p class="note">We use your details only to follow up about M.A.R.S.</p>
           </form>
         </div>
       </div>
