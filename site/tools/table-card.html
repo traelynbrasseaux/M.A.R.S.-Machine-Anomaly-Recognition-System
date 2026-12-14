@@ -1,0 +1,201 @@
+<!doctype html>
+<!-- The 8 × 10 in card for the showcase table: the system diagram, a bit pattern and the
+     site's QR code. Serve site/ over HTTP (the bit pattern is fetched) and render with
+     Chrome; the commands are in site/README.md. Add ?letter to put the card on US Letter
+     with a trim line, for printing at home. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>M.A.R.S. table card, 8 × 10 in</title>
+<style>
+  @font-face { font-family: "Plex Sans"; font-weight: 400; src: url("../fonts/ibm-plex-sans-latin-400-normal.woff2") format("woff2"); }
+  @font-face { font-family: "Plex Sans"; font-weight: 500; src: url("../fonts/ibm-plex-sans-latin-500-normal.woff2") format("woff2"); }
+  @font-face { font-family: "Plex Sans"; font-weight: 600; src: url("../fonts/ibm-plex-sans-latin-600-normal.woff2") format("woff2"); }
+  @font-face { font-family: "Plex Mono"; font-weight: 400; src: url("../fonts/ibm-plex-mono-latin-400-normal.woff2") format("woff2"); }
+  @font-face { font-family: "Plex Mono"; font-weight: 500; src: url("../fonts/ibm-plex-mono-latin-500-normal.woff2") format("woff2"); }
+
+  @page { size: 8in 10in; margin: 0; }
+
+  /* The light tokens from make_figures.py, on white paper */
+  :root {
+    --ink: #0b0b0b;
+    --ink-2: #52514e;
+    --muted: #6e6d68;
+    --rule: #e1e0d9;
+    --line: #c3c2b7;
+    --accent: #2a78d6;
+    --accent-fill: #e8f0fb;
+    --differ: #eb6834;
+    --sans: "Plex Sans", sans-serif;
+    --mono: "Plex Mono", monospace;
+  }
+
+  html, body { margin: 0; background: #fff; }
+  body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  p, h1, h2, ol { margin: 0; }
+  ol { padding: 0; list-style: none; }
+
+  /* 0.6 in margins: the frame's lip covers about 0.25 in on each side */
+  .card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    width: 8in;
+    height: 10in;
+    padding: 0.55in 0.6in 0.5in;
+    box-sizing: border-box;
+    overflow: hidden;
+    background: #fff;
+    color: var(--ink-2);
+    font-family: var(--sans);
+  }
+
+  .mono, .kicker, .label, .grid-cap, .url, .team, .stage-state { font-family: var(--mono); }
+
+  /* Title and bit pattern */
+  .top { display: grid; grid-template-columns: minmax(0, 1fr) 1.8in; gap: 0.4in; align-items: start; }
+  .kicker { font-size: 9.5pt; line-height: 1.4; color: var(--muted); letter-spacing: 0.01em; }
+  h1 { margin-top: 0.14in; font-size: 58pt; font-weight: 600; line-height: 1; letter-spacing: -0.035em; color: var(--ink); }
+  .sub { margin-top: 0.08in; font-size: 18pt; font-weight: 500; line-height: 1.2; letter-spacing: -0.01em; color: var(--ink); }
+  .lead { margin-top: 0.18in; font-size: 12.5pt; line-height: 1.48; }
+
+  .grid-wrap { padding-top: 0.04in; }
+  .grid-wrap canvas { display: block; width: 1.8in; height: 1.8in; }
+  .grid-cap { margin-top: 0.08in; font-size: 7.5pt; line-height: 1.45; color: var(--muted); }
+  .grid-cap .d::before { content: ""; display: inline-block; width: 0.55em; height: 0.55em; margin-right: 0.35em; border-radius: 1px; background: var(--differ); }
+
+  /* How it works: a port of docs/img/system-diagram.png */
+  .how { margin-top: 0.3in; padding-block: 0.18in 0.22in; border-top: 1px solid var(--line); }
+  .label { font-size: 9.5pt; color: var(--muted); }
+  .label b { margin-right: 0.7em; font-weight: 400; color: var(--ink); }
+
+  .chain {
+    display: grid;
+    grid-template-columns: 1fr 0.22in 1fr 0.22in 1fr 0.22in 1fr;
+    align-items: stretch;
+    margin-top: 0.16in;
+  }
+  .step { padding: 0.12in 0.11in 0.13in; border: 1.25px solid var(--line); border-radius: 7px; }
+  .step h2 { font-size: 12.5pt; font-weight: 600; line-height: 1.2; color: var(--ink); }
+  .step p { margin-top: 0.07in; font-size: 9.5pt; line-height: 1.4; }
+  .step.key { border: 2px solid var(--accent); background: var(--accent-fill); }
+  .arrow { align-self: center; justify-self: center; width: 0.2in; height: 0.12in; fill: none; stroke: #8d8c85; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* The bracket under Sense, Features and the detector, as in the original diagram */
+  .bracket { position: relative; grid-column: 1 / 6; height: 0.13in; margin-top: 0.1in; border: 1.25px solid #8d8c85; border-top: 0; }
+  .bracket::after { content: ""; position: absolute; left: 50%; bottom: -0.13in; height: 0.13in; border-left: 1.25px solid #8d8c85; }
+  .bracket-label { grid-column: 1 / 6; margin-top: 0.19in; font-size: 10pt; text-align: center; color: var(--ink-2); }
+
+  .stages {
+    display: grid;
+    grid-template-columns: 1fr 0.22in 1fr 0.22in 1fr;
+    margin-top: 0.14in;
+  }
+  .stage { padding: 0.09in 0.1in 0.1in; border: 1.25px solid var(--line); border-radius: 7px; text-align: center; color: var(--ink); font-size: 10.5pt; line-height: 1.3; }
+  .stage.now { border: 2px solid var(--accent); background: var(--accent-fill); }
+  .stage-state { display: block; margin-bottom: 0.03in; font-size: 8pt; color: var(--muted); }
+  .note { margin-top: 0.13in; font-size: 9pt; line-height: 1.4; text-align: center; color: var(--muted); }
+
+  /* QR code */
+  .scan {
+    display: grid;
+    grid-template-columns: 2.2in minmax(0, 1fr);
+    gap: 0.32in;
+    align-items: center;
+    margin-top: auto;
+    padding-top: 0.2in;
+    border-top: 1px solid var(--line);
+  }
+  /* qr.png carries its own 4-module quiet zone */
+  .qr { display: block; width: 2.2in; height: 2.2in; margin-left: -0.166in; image-rendering: pixelated; }
+  .cta { font-size: 19pt; font-weight: 500; line-height: 1.22; letter-spacing: -0.015em; color: var(--ink); }
+  .url { margin-top: 0.12in; font-size: 7.5pt; line-height: 1.45; color: var(--muted); }
+  .names { margin-top: 0.2in; font-size: 12pt; font-weight: 500; color: var(--ink); }
+  .team { margin-top: 0.03in; font-size: 8.5pt; color: var(--muted); }
+
+  /* ?letter: the card centred on US Letter, with a hairline to cut along */
+  .letter { position: relative; width: 8.5in; height: 11in; }
+  .letter .card { position: absolute; left: 0.25in; top: 0.5in; outline: 0.5px solid #c3c2b7; }
+</style>
+</head>
+<body>
+<div class="page">
+<div class="card">
+
+  <div class="top">
+    <div>
+      <p class="kicker">Nexus Technology Cup 2026 · UL Lafayette</p>
+      <h1>M.A.R.S.</h1>
+      <p class="sub">Machine Anomaly Recognition System</p>
+      <p class="lead">Learns a machine’s normal vibration and sound in about 90&nbsp;seconds, then flags anything that isn’t normal. It never needs an example of a fault.</p>
+    </div>
+    <figure class="grid-wrap" style="margin:0">
+      <canvas width="1200" height="1200"></canvas>
+      <figcaption class="grid-cap">One window of rotor unbalance as 4,096 bits. <span style="white-space: nowrap"><span class="d"></span><span data-pct>About 15%</span> differ</span> from the learned normal.</figcaption>
+    </figure>
+  </div>
+
+  <section class="how">
+    <p class="label">How it works</p>
+    <div class="chain">
+      <div class="step"><h2>Sense</h2><p>Accelerometer, 3&nbsp;axes at 800&nbsp;Hz</p><p>Microphone, 16&nbsp;kHz</p></div>
+      <svg class="arrow" viewBox="0 0 20 12" aria-hidden="true"><path d="M1 6h17M13.5 1.5 18 6l-4.5 4.5"/></svg>
+      <div class="step"><h2>Features</h2><p>1,024-sample windows</p><p>33 vibration and 45 sound features</p></div>
+      <svg class="arrow" viewBox="0 0 20 12" aria-hidden="true"><path d="M1 6h17M13.5 1.5 18 6l-4.5 4.5"/></svg>
+      <div class="step key"><h2>HDC detector</h2><p>A 4,096-bit pattern, compared with the learned normal</p></div>
+      <svg class="arrow" viewBox="0 0 20 12" aria-hidden="true"><path d="M1 6h17M13.5 1.5 18 6l-4.5 4.5"/></svg>
+      <div class="step"><h2>Alert</h2><p>Blue LED goes solid</p><p>LoRa alerts next</p></div>
+      <div class="bracket"></div>
+      <p class="bracket-label">Runs on the node, moving from software to silicon</p>
+    </div>
+    <div class="stages">
+      <div class="stage now"><span class="stage-state">Now</span>ESP32 firmware, C++</div>
+      <svg class="arrow" viewBox="0 0 20 12" aria-hidden="true"><path d="M1 6h17M13.5 1.5 18 6l-4.5 4.5"/></svg>
+      <div class="stage now"><span class="stage-state">Now</span>iCE40 FPGA, Verilog</div>
+      <svg class="arrow" viewBox="0 0 20 12" aria-hidden="true"><path d="M1 6h17M13.5 1.5 18 6l-4.5 4.5"/></svg>
+      <div class="stage"><span class="stage-state">Later</span>Custom silicon (ASIC)</div>
+    </div>
+    <p class="note">HDC needs only XOR, counting and comparing, so it maps directly onto logic gates.</p>
+  </section>
+
+  <section class="scan">
+    <img class="qr" src="../assets/qr.png" alt="QR code for the project site">
+    <div>
+      <p class="cta">Scan to watch the demo, see the results and get in touch.</p>
+      <p class="url">traelynbrasseaux.github.io/<br>M.A.R.S.-Machine-Anomaly-Recognition-System</p>
+      <p class="names">Traelyn Brasseaux · Martin Cook</p>
+      <p class="team">Team MARS · UL Lafayette</p>
+    </div>
+  </section>
+
+</div>
+</div>
+
+<script>
+  if (location.search.includes("letter")) {
+    document.querySelector(".page").className = "page letter";
+    const page = document.createElement("style");
+    page.textContent = "@page { size: 8.5in 11in; margin: 0; }";
+    document.head.append(page);
+  }
+
+  // The same real data as the site's hero (assets/hdc-replay.json), drawn light for paper.
+  fetch("../assets/hdc-replay.json").then((r) => r.json()).then((d) => {
+    const unpack = (b) => { const s = atob(b), o = new Uint8Array(s.length * 8);
+      for (let i = 0; i < s.length; i++) for (let k = 0; k < 8; k++) o[i * 8 + k] = (s.charCodeAt(i) >> (7 - k)) & 1; return o; };
+    const proto = unpack(d.prototype);
+    const w = d.windows.filter((x) => x.kind === "unbalance")[4];
+    const bits = unpack(w.bits);
+    document.querySelector("[data-pct]").textContent = (100 * w.score).toFixed(1) + "%";
+    const c = document.querySelector("canvas"), ctx = c.getContext("2d"), p = c.width / 64, gap = 3;
+    for (let i = 0; i < 4096; i++) {
+      const r = (i / 64) | 0, col = i % 64;
+      ctx.fillStyle = bits[i] !== proto[i] ? "#eb6834" : bits[i] ? "#b4b3ab" : "#e8e7e1";
+      const x0 = Math.round(col * p), y0 = Math.round(r * p);
+      ctx.fillRect(x0, y0, Math.round((col + 1) * p) - x0 - gap, Math.round((r + 1) * p) - y0 - gap);
+    }
+    document.body.dataset.done = "1";
+  });
+</script>
+</body>
+</html>
