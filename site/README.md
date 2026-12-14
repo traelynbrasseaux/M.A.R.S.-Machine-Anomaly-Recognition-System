@@ -61,14 +61,15 @@ type anything in each box, and copy the new numbers from the link into `index.ht
 
 The form works in one of two ways, chosen by its `action` in `index.html`:
 
-- **`…/viewform` (now):** the button opens the Google Form in a new tab with the answers filled in,
-  and the visitor presses Submit there. This works even while the Google Form requires sign-in,
-  which it does now: a submission without sign-in gets HTTP 401.
-- **`…/formResponse`:** `main.js` posts the answers directly and thanks the visitor on the page.
-  This needs sign-in off: in the Google Form's Settings, under Responses, set "Collect email
-  addresses" to "Do not collect" and turn off "Limit to 1 response". To switch, change the
-  `action`'s ending to `/formResponse`, `method` to `post`, remove `target="_blank"`, change the
-  button to "Send", and drop the note's first sentence about the new tab.
+- **`…/formResponse` (now):** `main.js` posts the answers directly and thanks the visitor on the
+  page. This needs sign-in off: in the Google Form's Settings, under Responses, "Collect email
+  addresses" is "Do not collect" and "Limit to 1 response" is off. If sign-in is turned back on,
+  every submission gets HTTP 401 and is lost without an error, so switch to `/viewform` first.
+- **`…/viewform`:** the button opens the Google Form in a new tab with the answers filled in, and
+  the visitor presses Submit there, so it works even when the form requires sign-in. To switch,
+  change the `action`'s ending to `/viewform`, `method` to `get`, add `target="_blank"` and a
+  hidden `<input name="usp" value="pp_url">`, and change the button and note to say that the
+  answers open in Google Forms in a new tab.
 
 Google Forms returns no readable reply to the site, so after any change send a test and check
 that it appears under Responses; a wrong `entry` number or a sign-in requirement fails silently.
