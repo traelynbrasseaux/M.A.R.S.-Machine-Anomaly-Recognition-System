@@ -36,6 +36,37 @@ The timeline is simulated: a 25 Hz motor whose 1x shaft vibration becomes 4 time
 - [ ] Feature extraction in Verilog
 - [ ] Custom silicon (ASIC)
 
+## Live anomaly UI
+
+Run from `host/` with the ESP32 connected over USB:
+
+```bash
+uv run mhm dashboard --port /dev/cu.usbserial-0001
+```
+
+Open **http://127.0.0.1:8765/** in your browser. Replace the serial port as needed (`COM5` on Windows, for example). Starting the server automatically starts a live run: keep the sensor still for 60 seconds of learning and about 30 seconds of calibration. Detection then continues without a time limit.
+
+- **Movement** and **Audio** each show a bar per second: blue means training/calibration, green means no model flagged an anomaly, red means at least one model flagged an anomaly, and gray means idle.
+- **Start** begins a fresh learning cycle and clears the displayed history. **Stop** sends the device's stop command and closes the serial connection.
+- With this branch's firmware flashed, **BOOT** starts learning when idle and stops detection when active. The UI does not yet reliably reflect a physical-button stop; use the UI Stop control to end its connection.
+- The current firmware uses **ESP32-only scoring**; FPGA offload is deliberately bypassed while its breadboard link is investigated. The UI aggregates all three detector alert bits, so a red bar need not match the ESP32 LED's selected model.
+
+Preview without hardware:
+
+```bash
+uv run mhm dashboard --demo --http-port 8765
+```
+
+Demo mode uses synthetic repeating patterns, not sensor readings. The dashboard is a live-view prototype: it **does not save recordings** (`--out-dir` is currently unused), expose transport error counts, or reliably invalidate stale readings when data stops arriving. Do not run another serial tool on the same port while it is open. Use `mhm capture` separately when you need a saved recording.
+
+Diagnostics, with the dashboard stopped:
+
+```bash
+uv run python scripts/check_device.py --port /dev/cu.usbserial-0001
+```
+
+This requests status and prints startup/health logs; opening the port may reset the ESP32. Advanced FPGA link testing is documented in [Physical link diagnosis](rtl/link-test/DIAGNOSE.md). That procedure temporarily flashes diagnostic programs and requires locally built FPGA artifacts.
+
 ## How the HDC detector works
 
 <picture>

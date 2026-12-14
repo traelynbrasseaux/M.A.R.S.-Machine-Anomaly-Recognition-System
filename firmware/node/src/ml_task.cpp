@@ -10,7 +10,6 @@
 #include <new>
 
 #include "frame.h"
-#include "fpga_hdc.h"
 #include "uplink.h"
 
 namespace {
@@ -66,6 +65,11 @@ void apply(const char* line) {
   char arg2[16] = "";
   const int n = sscanf(line, "%15s %15s %15s", verb, arg1, arg2);
   if (n < 1) return;
+  if (strcmp(verb, "toggle") == 0) {
+    bool active = false;
+    for (auto* detector : detectors) active = active || detector->phase() != ml::Phase::Idle;
+    strcpy(verb, active ? "stop" : "learn");
+  }
   if (strcmp(verb, "learn") == 0) {
     const float learnS = n >= 2 ? static_cast<float>(atof(arg1)) : kLearnSeconds;
     const float calibrateS = n >= 3 ? static_cast<float>(atof(arg2)) : kCalibrateSeconds;
@@ -88,8 +92,6 @@ void apply(const char* line) {
     }
     logf("alert model %s", kModelNames[alertModel]);
   } else if (strcmp(verb, "status") == 0) {
-    fpgaHdcStatus();
-    for (size_t i=0;i<2;++i) if (detectors[i]->hardwareFault()) logf("%s FPGA fault: run stopped", kStreamNames[i]);
     logf("status: accel %s, audio %s, margin %.2f, alert model %s, led %s",
          kPhaseNames[static_cast<int>(detectors[0]->phase())],
          kPhaseNames[static_cast<int>(detectors[1]->phase())], margin, kModelNames[alertModel],
@@ -116,7 +118,6 @@ void noticePhase(size_t i) {
   const ml::Phase now = detectors[i]->phase();
   if (now == lastPhase[i]) return;
   lastPhase[i] = now;
-  if (detectors[i]->hardwareFault()) logf("%s FPGA operation or score mismatch: run stopped", kStreamNames[i]);
   if (now == ml::Phase::Detect) {
     const float* t = detectors[i]->thresholds();
     logf("%s detecting, thresholds mahalanobis %.4g, binary %.4g, bipolar %.4g", kStreamNames[i],
@@ -169,11 +170,8 @@ bool mlBegin() {
     if (!detectors[i] || !detectors[i]->ready()) return fail();
   }
   memory->generate(ml::kSeed);
-  if (fpgaHdcBegin()) {
-    for (auto* detector : detectors) detector->setHardware(fpgaHdcOperation);
-    alertModel = 1;
-    logf("alert model binary (FPGA verified)");
-  }
+  // FPGA SPI offload bypassed: breadboard link is unreliable. Software models only.
+  alertModel = 0;
   blocks = xQueueCreate(24, sizeof(Block));
   commands = xQueueCreate(4, sizeof(Command));
   if (!blocks || !commands) return fail();

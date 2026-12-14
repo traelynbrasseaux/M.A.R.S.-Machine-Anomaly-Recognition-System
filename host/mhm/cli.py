@@ -47,8 +47,20 @@ def main(argv: list[str] | None = None) -> None:
     sim.add_argument("--drop-rate", type=float, default=0.0, help="fraction of frames dropped")
     sim.add_argument("--corrupt-rate", type=float, default=0.0, help="fraction with a bit flip")
 
+    ui = sub.add_parser("dashboard", help="live blue/green/red anomaly bars")
+    ui.add_argument("--port", help="ESP32 serial port")
+    ui.add_argument("--demo", action="store_true", help="synthetic training/normal/anomaly bars")
+    ui.add_argument("--http-port", type=int, default=8765)
+    ui.add_argument("--out-dir", type=Path, default=DATA_DIR / "captures" / "live")
+
     args = parser.parse_args(argv)
     match args.command:
+        case "dashboard":
+            from mhm.dashboard.server import serve
+
+            if bool(args.port) == args.demo:
+                parser.error("choose either --port or --demo")
+            serve(args.port, args.demo, args.http_port, args.out_dir)
         case "capture":
             try:
                 name = CaptureName(args.machine, args.condition, args.speed, args.run)
