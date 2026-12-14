@@ -169,3 +169,66 @@
     })
     .catch(() => root.classList.add("is-unavailable"));
 })();
+
+// Demo video: each chapter seeks the video, and the chapter playing now is marked.
+(() => {
+  const video = document.querySelector("[data-demo-video]");
+  if (!video) return;
+  const buttons = [...document.querySelectorAll("[data-seek]")];
+  const starts = buttons.map((b) => Number(b.dataset.seek));
+
+  buttons.forEach((button, i) =>
+    button.addEventListener("click", () => {
+      video.currentTime = starts[i];
+      video.play().catch(() => {});
+    }),
+  );
+
+  const mark = () => {
+    const started = video.currentTime > 0 || !video.paused;
+    let now = -1;
+    starts.forEach((s, i) => { if (started && video.currentTime >= s) now = i; });
+    buttons.forEach((b, i) => b.parentElement.classList.toggle("is-now", i === now));
+  };
+  ["timeupdate", "seeked", "play"].forEach((e) => video.addEventListener(e, mark));
+})();
+
+// Interest form, sent to a Google Form. With a /viewform action the browser opens that form in a
+// new tab with the answers filled in, to submit there; this works while the form requires
+// sign-in. With a /formResponse action (sign-in off), it posts directly, so the answers land in
+// the Responses tab and the visitor never leaves the page.
+(() => {
+  const form = document.querySelector("[data-interest]");
+  if (!form) return;
+  const status = form.querySelector("[data-status]");
+  const send = form.querySelector("[type=submit]");
+
+  const say = (text, state = "") => {
+    status.textContent = text;
+    form.dataset.state = state;
+  };
+
+  form.addEventListener("submit", async (event) => {
+    if (!form.action.endsWith("/formResponse")) {
+      say("Your answers are in Google Forms, in a new tab. Press Submit there to send them.");
+      return;
+    }
+    event.preventDefault();
+    const filled = [...new FormData(form)]
+      .map(([name, value]) => [name, String(value).trim()])
+      .filter(([, value]) => value);
+
+    send.disabled = true;
+    say("Sending…", "busy");
+    try {
+      // Google Forms sends no CORS headers, so the reply can't be read; a network failure still throws.
+      await fetch(form.action, { method: "POST", mode: "no-cors", body: new URLSearchParams(filled) });
+      form.reset();
+      say("Thanks. We have your details and will be in touch.", "sent");
+    } catch {
+      say("That didn’t send. Check your connection and try again, or email us directly.", "error");
+    } finally {
+      send.disabled = false;
+    }
+  });
+})();
